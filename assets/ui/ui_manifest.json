@@ -1,0 +1,162 @@
+{
+  "id": "paperboy-frog-ui",
+  "version": "1.0.0",
+  "scaleDefault": 2,
+  "nineSlice": {
+    "bubble": {
+      "file": "bubble_9slice.png",
+      "width": 36,
+      "height": 36,
+      "slice": 12
+    },
+    "bubbleMini": {
+      "file": "bubble_9slice_mini.png",
+      "width": 24,
+      "height": 24,
+      "slice": 8
+    },
+    "chip": {
+      "file": "chip_9slice.png",
+      "frameWidth": 30,
+      "frameHeight": 30,
+      "slice": 8,
+      "states": {
+        "default": 0,
+        "hover": 1,
+        "pressed": 2
+      }
+    }
+  },
+  "tails": {
+    "file": "bubble_tails.png",
+    "cellSize": 16,
+    "directions": {
+      "down": 0,
+      "up": 1,
+      "left": 2,
+      "right": 3
+    }
+  },
+  "icons": {
+    "file": "icons_pixel.png",
+    "cellSize": 16,
+    "map": {
+      "frog_avatar_happy": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "frog_avatar_think": {
+        "x": 16,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "badge_hold_envelope": {
+        "x": 32,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "topic_tech": {
+        "x": 48,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "topic_game": {
+        "x": 0,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "topic_design": {
+        "x": 16,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "topic_surprise": {
+        "x": 32,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "time_clock": {
+        "x": 48,
+        "y": 16,
+        "w": 16,
+        "h": 16
+      },
+      "format_newspaper": {
+        "x": 0,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "format_zine": {
+        "x": 16,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "format_auto": {
+        "x": 32,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "send_plane": {
+        "x": 48,
+        "y": 32,
+        "w": 16,
+        "h": 16
+      },
+      "vote_up": {
+        "x": 0,
+        "y": 48,
+        "w": 16,
+        "h": 16
+      },
+      "vote_down": {
+        "x": 16,
+        "y": 48,
+        "w": 16,
+        "h": 16
+      },
+      "thinking_leaf": {
+        "x": 32,
+        "y": 48,
+        "w": 16,
+        "h": 16
+      },
+      "menu_settings": {
+        "x": 48,
+        "y": 48,
+        "w": 16,
+        "h": 16
+      }
+    }
+  },
+  "tray": {
+    "idle": "tray/tray_idle.png",
+    "ready": "tray/tray_ready.png",
+    "macTemplateIdle": "tray/tray_idle_Template.png",
+    "macTemplateReady": "tray/tray_ready_Template.png"
+  },
+  "appIcon": {
+    "logical64": "app_icon_64.png",
+    "export512": "app_icon_512.png"
+  },
+  "folderIcon": {
+    "logical64": "folder_icon_64.png",
+    "export512": "folder_icon_512.png"
+  },
+  "personaStamps": {
+    "size": 56,
+    "gentle_traveler": "personas/persona_gentle_traveler.png",
+    "snarky_editor": "personas/persona_snarky_editor.png",
+    "retro_paperboy": "personas/persona_retro_paperboy.png"
+  }
+}

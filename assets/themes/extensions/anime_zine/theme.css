@@ -1,0 +1,642 @@
+/*
+ * FROG! 蛙刊 — 1970s–80s 《连环画报》 × Showa Vintage Comic Print (A4 Print-Ready)
+ * Shared A4 sheet geometry & media slots live in ../../_shared/print_base.css.
+ */
+
+:root {
+  --paper: #F5F0E3;
+  --paper-card: #FAF7EE;
+  --ink: #151515;
+  --ink-body: #2A2926;
+  --ink-muted: #625E55;
+  --rule: #CBC4B4;
+  --cinnabar: #C83E2B;
+  --indigo: #234E5E;
+  --sans: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", -apple-system, sans-serif;
+  --serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+  --display: "Avenir Next Condensed", "Georgia", "Helvetica Neue", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+body {
+  background: #2C2A26;
+  color: var(--ink);
+  font-family: var(--sans);
+}
+.sheet {
+  background: var(--paper);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+.media-frame { background: #EAE4D4; }
+
+/* ================= PAGE 1: VINTAGE FULL-BLEED ILLUSTRATED COVER ================= */
+.cover-sheet {
+  padding: 0;
+  background: var(--paper);
+}
+.cover-art-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+  z-index: 1;
+  filter: sepia(0.08) contrast(1.02) saturate(0.9);
+}
+.cover-scrim-top {
+  position: absolute;
+  top: 0; left: 0; right: 0; height: 26mm;
+  background: linear-gradient(180deg, rgba(245, 240, 227, 0.94) 0%, rgba(245, 240, 227, 0) 100%);
+  z-index: 2;
+}
+.cover-scrim-bot {
+  position: absolute;
+  bottom: 0; left: 0; right: 0; height: 68mm;
+  background: linear-gradient(0deg, rgba(21, 21, 21, 0.92) 0%, rgba(21, 21, 21, 0.54) 62%, rgba(21, 21, 21, 0) 100%);
+  z-index: 2;
+}
+.cover-layer {
+  position: relative;
+  z-index: 3;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 10.5mm 12mm;
+}
+
+.cover-top-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 7.4pt;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  border-bottom: 1.5pt solid var(--ink);
+  padding-bottom: 5px;
+  margin-bottom: 7px;
+}
+.cover-top-strip .blk {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 1.5px 7px;
+}
+.cover-top-strip .mag {
+  background: var(--cinnabar);
+  color: #fff;
+  padding: 1.5px 7px;
+}
+
+.masthead-zone {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.manga-logo {
+  font-family: var(--display);
+  font-size: 62pt;
+  font-weight: 900;
+  line-height: 0.88;
+  letter-spacing: -1px;
+  margin: 0;
+  color: var(--ink);
+}
+.manga-logo .bang { color: var(--cinnabar); }
+.manga-sub-ribbon {
+  display: inline-block;
+  margin-top: 5px;
+  border-top: 1pt solid var(--ink);
+  border-bottom: 1pt solid var(--ink);
+  background: rgba(245, 240, 227, 0.9);
+  color: var(--ink);
+  padding: 2px 9px;
+  font-family: var(--serif);
+  font-size: 8.6pt;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+}
+
+.cover-stamp-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+.cover-price-tag {
+  background: rgba(245, 240, 227, 0.94);
+  border: 1pt solid var(--ink);
+  padding: 4px 8px;
+  font-family: var(--serif);
+  font-size: 7.8pt;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.cover-vert-callout {
+  position: absolute;
+  left: 12mm;
+  top: 72mm;
+  writing-mode: vertical-rl;
+  background: rgba(245, 240, 227, 0.94);
+  border: 1pt solid var(--ink);
+  border-left: 3pt solid var(--cinnabar);
+  padding: 9px 6px;
+  font-family: var(--serif);
+  font-size: 10pt;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: var(--ink);
+  z-index: 4;
+}
+
+.cover-bottom-pack {
+  display: grid;
+  grid-template-columns: 7.3fr 4.7fr;
+  gap: 14px;
+  align-items: end;
+}
+.cover-headlines { color: var(--paper); }
+.obi-kicker {
+  display: inline-block;
+  background: var(--cinnabar);
+  color: #fff;
+  font-family: var(--sans);
+  font-size: 7.5pt;
+  font-weight: 800;
+  padding: 2px 8px;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+.cover-main-hl {
+  font-family: var(--serif);
+  font-size: 20pt;
+  font-weight: 900;
+  line-height: 1.22;
+  margin: 0 0 8px 0;
+  color: #fff;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cover-bullet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.cover-chip {
+  background: rgba(21, 21, 21, 0.84);
+  border-left: 2pt solid var(--cinnabar);
+  color: var(--paper);
+  font-size: 7.7pt;
+  font-weight: 600;
+  padding: 2.5px 8px;
+}
+.cover-chip strong { color: #E4B76A; margin-right: 4px; font-family: var(--mono); }
+
+.cover-note-bubble {
+  background: var(--paper-card);
+  border: 1pt solid var(--ink);
+  border-top: 2.5pt solid var(--cinnabar);
+  padding: 9px 11px;
+  color: var(--ink);
+}
+.cover-note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--serif);
+  font-size: 8.4pt;
+  font-weight: 800;
+  color: var(--cinnabar);
+  border-bottom: 0.5pt solid var(--rule);
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+.cover-note-vol {
+  font-family: var(--mono);
+  font-size: 6.7pt;
+  color: var(--ink-muted);
+}
+.cover-note-body {
+  font-family: var(--serif);
+  font-size: 8pt;
+  line-height: 1.58;
+  margin: 0;
+  color: var(--ink-body);
+}
+.cover-barcode-strip {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 0.5pt solid var(--rule);
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 6.5pt;
+  color: var(--ink-muted);
+}
+
+/* ================= PAGE 2+: CLEAN SUMI-INK COMIC PANEL SPREADS ================= */
+.spread-sheet {
+  padding: 11.5mm 13mm 10.5mm 13mm;
+  background-color: var(--paper);
+}
+.spread-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1.5pt solid var(--ink);
+  border-bottom: 0.6pt solid var(--ink);
+  padding: 4.5px 0;
+  margin-bottom: 12px;
+}
+.spread-head-l {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.spread-head strong {
+  font-family: var(--display);
+  font-size: 13pt;
+  color: var(--ink);
+  letter-spacing: 0.5px;
+}
+.spread-head .sub {
+  font-family: var(--mono);
+  font-size: 7.2pt;
+  color: var(--cinnabar);
+  font-weight: 700;
+}
+.spread-head-r {
+  font-family: var(--mono);
+  font-size: 7pt;
+  color: var(--ink-muted);
+}
+
+/* Pure Sumi-Ink Comic Panel (ZERO Colored Neon Shadows) */
+.m-panel {
+  background: var(--paper-card);
+  border: 1.1pt solid var(--ink);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.panel-ribbon {
+  display: inline-block;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--sans);
+  font-size: 7pt;
+  font-weight: 700;
+  padding: 1.5px 7px;
+  letter-spacing: 0.6px;
+  align-self: flex-start;
+  margin-bottom: 6px;
+}
+.panel-ribbon.mag { background: var(--cinnabar); color: #fff; }
+.panel-ribbon.indigo { background: var(--indigo); color: #fff; }
+
+/* Hero Panel */
+.hero-manga-panel {
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  display: grid;
+  grid-template-columns: 7.2fr 4.8fr;
+  gap: 14px;
+  align-items: start;
+}
+.hero-manga-panel.hero-stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hero-stacked-top {
+  display: grid;
+  grid-template-columns: 5.8fr 6.2fr;
+  gap: 14px;
+  align-items: center;
+}
+.hero-stacked-top.portrait-media {
+  grid-template-columns: 1fr 142px;
+  align-items: start;
+}
+.hero-stacked-top.portrait-media .media-portrait .media-frame {
+  max-height: 188px;
+}
+.hero-stacked-top.square-media {
+  grid-template-columns: 1fr 164px;
+  align-items: start;
+}
+.hero-stacked-top.square-media .media-square .media-frame {
+  max-height: 164px;
+}
+.hero-stacked-top.no-media {
+  grid-template-columns: 1fr;
+}
+.hero-two-col-body {
+  column-count: 2;
+  column-gap: 16px;
+  column-rule: 0.5pt solid var(--rule);
+  border-top: 0.6pt solid var(--rule);
+  padding-top: 9px;
+}
+.hero-two-col-body p {
+  margin: 0 0 6.5px 0;
+  break-inside: avoid;
+}
+.manga-media-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.hero-manga-panel h2 {
+  font-family: var(--serif);
+  font-size: 15.5pt;
+  font-weight: 800;
+  line-height: 1.26;
+  margin: 0 0 6px 0;
+  text-wrap: balance;
+}
+.hero-manga-panel p {
+  font-size: 8.6pt;
+  line-height: 1.64;
+  color: var(--ink-body);
+  margin: 0 0 7px 0;
+  text-align: justify;
+}
+.tag-line { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 6px; }
+.m-tag {
+  font-family: var(--mono);
+  font-size: 6.6pt;
+  font-weight: 600;
+  padding: 1px 5px;
+  border: 0.5pt solid var(--rule);
+  color: var(--ink-muted);
+}
+
+/* Clean Vintage Critique Callout */
+.comic-speech {
+  background: var(--paper);
+  border-left: 2pt solid var(--cinnabar);
+  padding: 6px 9px;
+  margin: 5px 0 8px 0;
+  font-family: var(--serif);
+  font-size: 8pt;
+  line-height: 1.54;
+  color: var(--ink);
+}
+.comic-speech .spk {
+  font-family: var(--sans);
+  font-size: 6.7pt;
+  font-weight: 800;
+  color: var(--cinnabar);
+  display: block;
+  margin-bottom: 2px;
+}
+
+.chibi-sticker {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Middle Panels (Content-Hugging) */
+.mid-panels {
+  display: grid;
+  grid-template-columns: 6.3fr 5.7fr;
+  gap: 12px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+.mid-card { padding: 11px 13px; }
+.mid-card.is-compact { padding: 9px 11px; }
+.mid-card h3 {
+  font-family: var(--serif);
+  font-size: 11.6pt;
+  font-weight: 800;
+  line-height: 1.3;
+  margin: 0 0 5px 0;
+  text-wrap: balance;
+}
+.mid-card p {
+  font-size: 8.3pt;
+  line-height: 1.6;
+  color: var(--ink-body);
+  margin: 0 0 7px 0;
+  text-align: justify;
+}
+.compact-h3 { font-size: 10.2pt !important; margin-bottom: 3px !important; }
+.compact-p { font-size: 8pt !important; line-height: 1.52 !important; margin-bottom: 4px !important; }
+
+/* Bottom Strip: Secondary Pick + Vintage Paper Afterword (Zero Black Block!) */
+.bot-panels {
+  display: grid;
+  grid-template-columns: 6.4fr 5.6fr;
+  gap: 12px;
+  align-items: start;
+}
+.editor-panel {
+  background: var(--paper-card);
+  color: var(--ink);
+  padding: 10px 12px;
+  border: 1pt solid var(--ink);
+  outline: 0.5pt solid var(--ink);
+  outline-offset: -3px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.editor-panel h4 {
+  margin: 0 0 3px 0;
+  font-family: var(--serif);
+  font-size: 9pt;
+  font-weight: 800;
+  color: var(--cinnabar);
+}
+.editor-panel p {
+  margin: 0;
+  font-size: 7.9pt;
+  line-height: 1.54;
+  color: var(--ink-body);
+}
+
+/* Meta & Feedback Footer */
+.m-meta {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 0.5pt solid var(--rule);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 7.1pt;
+  color: var(--ink-muted);
+}
+.m-meta-l { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.m-src {
+  font-family: var(--mono);
+  font-size: 6.5pt;
+  font-weight: 700;
+  border: 0.5pt solid var(--ink);
+  color: var(--ink);
+  padding: 0.5px 4px;
+}
+.m-meta-l a {
+  color: var(--cinnabar);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 0.5pt solid var(--cinnabar);
+}
+.m-src-link {
+  font-family: var(--mono);
+  font-size: 6.4pt;
+  font-weight: 700;
+  color: var(--indigo);
+  border-bottom: 0.5pt solid var(--indigo);
+  text-decoration: none;
+}
+.fb-stamps { display: inline-flex; gap: 4px; align-items: center; flex-shrink: 0; }
+.fb-stamps a { opacity: 0.68; display: inline-flex; }
+.fb-stamps a:hover { opacity: 1; }
+.fb-stamps img { width: 13px; height: 13px; }
+
+.spread-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 0.75pt solid var(--ink);
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 6.8pt;
+  color: var(--ink-muted);
+}
+
+/* Manga Panel Media Framing + Understated Corner Seal Stickers */
+.manga-media { position: relative; }
+.manga-media .media-frame {
+  border: 1pt solid var(--ink);
+  background: var(--ink);
+}
+.manga-scene-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  background: rgba(21, 21, 21, 0.86);
+  color: var(--paper);
+  font-family: var(--mono);
+  font-size: 6.2pt;
+  font-weight: 700;
+  padding: 1.5px 5px;
+  letter-spacing: 0.6px;
+}
+
+.sticker-overlap-br {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 48px;
+  height: auto;
+  z-index: 5;
+  pointer-events: none;
+}
+.sticker-overlap-tr {
+  position: absolute;
+  right: -5px;
+  top: -8px;
+  width: 44px;
+  height: auto;
+  z-index: 5;
+  pointer-events: none;
+}
+.manga-split-sq {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 10px;
+  align-items: start;
+  margin-bottom: 5px;
+}
+
+/* Extra Grid + Compact Wire Strip */
+.extra-manga-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+.manga-wire-strip {
+  margin-top: 2px;
+  border-top: 1.5pt solid var(--ink);
+  padding-top: 8px;
+}
+.manga-wire-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--serif);
+  font-size: 8pt;
+  font-weight: 800;
+  color: var(--cinnabar);
+  margin-bottom: 8px;
+}
+.compact-wire-grid {
+  gap: 10px;
+  margin-bottom: 0;
+}
+
+/* Overflow Safety & Compaction */
+.hero-manga-panel h2, .mid-card h3, .hero-manga-panel p, .mid-card p {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.sheet[data-density="compact"].cover-sheet .cover-layer { padding: 8.5mm 10mm; }
+.sheet[data-density="compact"] .manga-logo { font-size: 52pt; }
+.sheet[data-density="compact"] .cover-main-hl { font-size: 17.5pt; -webkit-line-clamp: 2; }
+.sheet[data-density="compact"].spread-sheet { padding: 9mm 10.5mm 8.5mm 10.5mm; }
+.sheet[data-density="compact"] .hero-manga-panel { padding: 9px 11px; margin-bottom: 9px; }
+.sheet[data-density="compact"] .mid-panels { gap: 9px; margin-bottom: 9px; }
+.sheet[data-density="compact"] .mid-card { padding: 9px 11px; }
+.sheet[data-density="compact"] .hero-manga-panel p,
+.sheet[data-density="compact"] .mid-card p { font-size: 7.9pt; line-height: 1.48; margin-bottom: 5px; }
+.sheet[data-density="tight"].cover-sheet .cover-layer { padding: 7.5mm 9mm; }
+.sheet[data-density="tight"] .manga-logo { font-size: 44pt; }
+.sheet[data-density="tight"] .cover-main-hl { font-size: 15.5pt; -webkit-line-clamp: 2; }
+.sheet[data-density="tight"] .cover-note-bubble { padding: 7px 9px; }
+.sheet[data-density="tight"].spread-sheet { padding: 8mm 9.5mm 7.5mm 9.5mm; }
+.sheet[data-density="tight"] .hero-manga-panel { padding: 8px 10px; margin-bottom: 7px; }
+.sheet[data-density="tight"] .hero-manga-panel h2 { font-size: 13.5pt; }
+.sheet[data-density="tight"] .mid-card h3 { font-size: 10.6pt; }
+.sheet[data-density="tight"] .hero-manga-panel p,
+.sheet[data-density="tight"] .mid-card p { font-size: 7.5pt; line-height: 1.42; margin-bottom: 4px; }
+.sheet[data-density="tight"] .extra-manga-grid { gap: 8px; }
+.sheet[data-density="ultra"].cover-sheet .cover-layer { padding: 6.5mm 8mm; }
+.sheet[data-density="ultra"] .manga-logo { font-size: 38pt; }
+.sheet[data-density="ultra"] .cover-main-hl { font-size: 14pt; -webkit-line-clamp: 2; }
+.sheet[data-density="ultra"] .cover-vert-callout { display: none; }
+.sheet[data-density="ultra"].spread-sheet { padding: 7mm 8.5mm 6.5mm 8.5mm; }
+.sheet[data-density="ultra"] .hero-manga-panel { padding: 7px 9px; margin-bottom: 6px; }
+.sheet[data-density="ultra"] .hero-manga-panel h2 { font-size: 12.4pt; }
+.sheet[data-density="ultra"] .mid-card { padding: 7px 9px; }
+.sheet[data-density="ultra"] .mid-card h3 { font-size: 9.8pt; }
+.sheet[data-density="ultra"] .hero-manga-panel p,
+.sheet[data-density="ultra"] .mid-card p { font-size: 7.1pt; line-height: 1.36; margin-bottom: 3.5px; }
+.sheet[data-density="ultra"] .comic-speech { font-size: 7.2pt; padding: 4px 7px; }
+.sheet[data-density="ultra"] .mid-panels,
+.sheet[data-density="ultra"] .extra-manga-grid { gap: 7px; margin-bottom: 7px; }
+.sheet[data-density="micro"].cover-sheet .cover-layer { padding: 5.5mm 7mm; }
+.sheet[data-density="micro"] .manga-logo { font-size: 32pt; }
+.sheet[data-density="micro"] .cover-bullet-row { display: none; }
+.sheet[data-density="micro"].spread-sheet { padding: 6mm 7.5mm 5.5mm 7.5mm; }
+.sheet[data-density="micro"] .hero-manga-panel { padding: 5px 7px; margin-bottom: 5px; }
+.sheet[data-density="micro"] .hero-manga-panel h2 { font-size: 11.4pt; }
+.sheet[data-density="micro"] .mid-card { padding: 5.5px 7px; }
+.sheet[data-density="micro"] .mid-card h3 { font-size: 9.2pt; }
+.sheet[data-density="micro"] .hero-manga-panel p,
+.sheet[data-density="micro"] .mid-card p { font-size: 6.7pt; line-height: 1.3; margin-bottom: 2.5px; }
+.sheet[data-density="micro"] .media-landscape .media-frame { max-height: 110px; }
+.sheet[data-density="micro"] .media-portrait .media-frame { max-height: 135px; }
+.sheet[data-density="micro"] .comic-speech { font-size: 6.8pt; padding: 3px 6px; }

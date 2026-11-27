@@ -1,0 +1,771 @@
+/*
+ * FROG.ZINE — 1970s–80s Chinese Pictorial & Literary Magazine (《人民画报》《读书》× The New Yorker)
+ * Shared A4 sheet geometry & media slots live in ../_shared/print_base.css.
+ */
+
+:root {
+  --bg: #FAF9F6;
+  --surface: #F3F1EC;
+  --ink: #181818;
+  --ink-body: #2E2E2E;
+  --ink-muted: #666460;
+  --red: #B82925;
+  --slate: #2C4A5E;
+  --rule: #D6D1C7;
+  --rule-dark: #1C1B19;
+  --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", Georgia, serif;
+  --sans: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", -apple-system, sans-serif;
+  --display: "Georgia", "Songti SC", "Times New Roman", serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+body {
+  background: #D2CFC8;
+  color: var(--ink);
+  font-family: var(--serif);
+}
+.sheet {
+  background: var(--bg);
+  box-shadow: 0 12px 30px rgba(20, 20, 20, 0.16);
+}
+.media-frame { background: #EFECE6; }
+.media-caption {
+  margin-top: 5px;
+  font-family: var(--serif);
+  font-size: 7.2pt;
+  font-style: italic;
+  line-height: 1.4;
+}
+.media-fig-tag {
+  font-family: var(--mono);
+  font-style: normal;
+  color: var(--red);
+}
+
+/* ================= PAGE 1: DOUBLE-FRAMED 1970s–80s PICTORIAL COVER ================= */
+.cover-sheet {
+  padding: 9.5mm 10.5mm;
+}
+.pictorial-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1.5pt solid var(--rule-dark);
+  outline: 0.5pt solid var(--rule-dark);
+  outline-offset: -4px;
+  padding: 8mm 9.5mm 7.5mm 9.5mm;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cover-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 7.1pt;
+  letter-spacing: 0.8px;
+  color: var(--ink-muted);
+  border-bottom: 0.6pt solid var(--rule);
+  padding-bottom: 5px;
+}
+.issue-code {
+  color: var(--red);
+  font-weight: 800;
+}
+.topbar-sep { margin: 0 5px; }
+
+.cover-masthead {
+  text-align: center;
+  border-bottom: 1.5pt solid var(--rule-dark);
+  padding-bottom: 8px;
+}
+.zine-logo {
+  font-family: var(--display);
+  font-size: 50pt;
+  font-weight: 900;
+  line-height: 0.92;
+  letter-spacing: 4px;
+  margin: 0;
+  color: var(--red);
+}
+.zine-logo span { color: var(--ink); }
+.cover-cn-sub {
+  margin-top: 5px;
+  font-family: var(--sans);
+  font-size: 8.4pt;
+  font-weight: 700;
+  letter-spacing: 2.2px;
+  color: var(--ink);
+}
+.cover-cn-sep { margin: 0 8px; color: var(--rule); }
+
+/* Real Cover Photograph Plate */
+.cover-photo-plate {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.cover-photo-frame {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 82mm;
+  overflow: hidden;
+  border: 0.6pt solid var(--rule-dark);
+  background: var(--surface);
+}
+.cover-photo-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+}
+.cover-title-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+}
+.cover-typo-plate {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border-top: 2pt solid var(--red);
+  border-bottom: 0.6pt solid var(--rule);
+}
+.cover-vignette {
+  flex-shrink: 0;
+  opacity: 0.94;
+}
+.cover-title-left {
+  flex: 1;
+  min-width: 0;
+}
+.cover-kicker {
+  font-family: var(--sans);
+  font-size: 7.4pt;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--red);
+  margin-bottom: 4px;
+}
+.cover-feature-title {
+  font-family: var(--serif);
+  font-size: 19pt;
+  font-weight: 800;
+  line-height: 1.24;
+  margin: 0 0 4px 0;
+  color: var(--ink);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cover-feature-sub {
+  font-family: var(--sans);
+  font-size: 8.2pt;
+  line-height: 1.52;
+  color: var(--ink-muted);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cover-stamp {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  opacity: 0.72;
+  transform: rotate(7deg);
+}
+
+/* 3-Column Classic Cover Highlights */
+.cover-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  border-top: 0.6pt solid var(--rule-dark);
+  border-bottom: 0.6pt solid var(--rule);
+  padding: 8px 0;
+}
+.cover-hl-card {
+  padding: 0 10px;
+  border-right: 0.5pt solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.cover-hl-card:first-child { padding-left: 0; }
+.cover-hl-card:last-child { padding-right: 0; border-right: none; }
+.cover-hl-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--mono);
+  font-size: 6.5pt;
+}
+.cover-hl-num { color: var(--red); font-weight: 800; }
+.cover-hl-src { color: var(--ink-muted); text-transform: uppercase; }
+.cover-hl-card h4 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 8.4pt;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cover-hl-card p {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 7.1pt;
+  line-height: 1.42;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Lower Directory & Foreword — stay cleanly within the double-hairline cover frame */
+.cover-bottom {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 7.2fr 4.8fr;
+  gap: 16px;
+  align-items: stretch;
+}
+.toc-box {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-right: 14px;
+  border-right: 0.5pt solid var(--rule);
+  min-width: 0;
+}
+.toc-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--sans);
+  font-size: 7.5pt;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: 0.8px;
+  border-bottom: 1pt solid var(--red);
+  padding-bottom: 4px;
+  margin-bottom: 7px;
+}
+.toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.toc-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 8.2pt;
+  line-height: 1.36;
+  border-bottom: 0.5pt dotted var(--rule);
+  padding-bottom: 4.5px;
+}
+.toc-row:last-child { border-bottom: none; padding-bottom: 0; }
+.toc-num {
+  font-family: var(--mono);
+  font-size: 7.6pt;
+  font-weight: 800;
+  color: var(--red);
+  flex-shrink: 0;
+}
+.toc-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.toc-copy strong {
+  font-family: var(--serif);
+  font-size: 8.3pt;
+  font-weight: 800;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.toc-teaser {
+  font-family: var(--sans);
+  font-size: 7pt;
+  line-height: 1.36;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.toc-page-pill {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 6.8pt;
+  font-weight: 700;
+  color: var(--red);
+  letter-spacing: 0.4px;
+}
+.barcode-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding-top: 5px;
+  border-top: 0.5pt solid var(--rule);
+  font-family: var(--mono);
+  font-size: 6.5pt;
+  color: var(--ink-muted);
+}
+
+.sticky-note {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.sticky-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--sans);
+  font-size: 8pt;
+  font-weight: 800;
+  color: var(--red);
+  border-bottom: 1pt solid var(--rule-dark);
+  padding-bottom: 4px;
+}
+.sticky-persona {
+  font-family: var(--mono);
+  font-size: 6.6pt;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+.sticky-text {
+  font-family: var(--serif);
+  font-size: 8.3pt;
+  line-height: 1.66;
+  color: var(--ink-body);
+  margin: 0;
+  text-align: justify;
+}
+.issue-dossier {
+  border-top: 0.5pt solid var(--rule);
+  padding-top: 7px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  font-family: var(--mono);
+  font-size: 6.7pt;
+}
+.issue-dossier-cell strong {
+  display: block;
+  font-size: 6pt;
+  color: var(--ink-muted);
+  margin-bottom: 1px;
+}
+.issue-dossier-cell span {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* ================= PAGE 2+: PICTORIAL SPREADS ================= */
+.inner-sheet {
+  padding: 12mm 14mm 11mm 14mm;
+}
+.zine-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  border-top: 1.5pt solid var(--rule-dark);
+  border-bottom: 0.5pt solid var(--rule-dark);
+  padding: 4.5px 0;
+  margin-bottom: 14px;
+  font-family: var(--mono);
+  font-size: 7.2pt;
+  color: var(--ink-muted);
+}
+.zine-head strong {
+  font-family: var(--display);
+  font-size: 10.5pt;
+  letter-spacing: 1.4px;
+  color: var(--red);
+}
+
+.z-kicker-row {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.z-kicker {
+  font-family: var(--sans);
+  font-size: 7.2pt;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  color: var(--red);
+  text-transform: uppercase;
+}
+.z-kicker-tag {
+  font-family: var(--mono);
+  font-size: 6.7pt;
+  color: var(--ink-muted);
+}
+
+/* Lead Feature Spread */
+.panel-hero {
+  border-bottom: 0.6pt solid var(--rule-dark);
+  padding-bottom: 13px;
+  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: 6fr 6fr;
+  gap: 18px;
+  align-items: start;
+}
+.panel-hero.hero-stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.zine-hero-top {
+  display: grid;
+  grid-template-columns: 5.6fr 6.4fr;
+  gap: 16px;
+  align-items: center;
+}
+.zine-hero-top.portrait-media {
+  grid-template-columns: 1fr 142px;
+  align-items: start;
+}
+.zine-hero-top.portrait-media .media-portrait .media-frame {
+  max-height: 188px;
+}
+.zine-hero-top.square-media {
+  grid-template-columns: 1fr 164px;
+  align-items: start;
+}
+.zine-hero-top.square-media .media-square .media-frame {
+  max-height: 164px;
+}
+.zine-hero-top.no-media {
+  grid-template-columns: 1fr;
+}
+.zine-two-col-body {
+  column-count: 2;
+  column-gap: 18px;
+  column-rule: 0.5pt solid var(--rule);
+  border-top: 0.5pt solid var(--rule);
+  padding-top: 9px;
+}
+.zine-two-col-body p {
+  margin: 0 0 6.5px 0;
+  break-inside: avoid;
+}
+.hero-text-col, .hero-media-col {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.panel-hero h2 {
+  font-family: var(--serif);
+  font-size: 16.5pt;
+  font-weight: 800;
+  line-height: 1.26;
+  margin: 0 0 6px 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.hero-deck {
+  font-family: var(--sans);
+  font-size: 8.6pt;
+  line-height: 1.54;
+  color: var(--ink-muted);
+  margin: 0 0 8px 0;
+}
+.panel-hero p {
+  font-size: 8.8pt;
+  line-height: 1.68;
+  color: var(--ink-body);
+  margin: 0 0 7px 0;
+  text-align: justify;
+}
+
+/* Restrained Red-Rule Editorial Note (No Clunky Avatar Boxes) */
+.frog-comment {
+  border-left: 2pt solid var(--red);
+  padding: 5px 10px;
+  margin: 6px 0 8px 0;
+  font-family: var(--sans);
+  font-size: 7.9pt;
+  line-height: 1.54;
+  color: var(--ink-body);
+  background: var(--surface);
+}
+.frog-comment strong {
+  color: var(--red);
+  font-weight: 800;
+}
+
+/* 2-Column Pure Typographic Magazine Grid */
+.zine-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 20px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+.zine-card {
+  border-top: 1.5pt solid var(--rule-dark);
+  padding-top: 9px;
+  display: flex;
+  flex-direction: column;
+}
+.z-card-top {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-bottom: 4px;
+}
+.z-story-num {
+  font-family: var(--mono);
+  font-size: 9pt;
+  font-weight: 800;
+  color: var(--red);
+}
+.zine-card h3 {
+  font-family: var(--serif);
+  font-size: 12pt;
+  font-weight: 800;
+  line-height: 1.32;
+  margin: 0 0 6px 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.zine-card h3.en { font-family: var(--display); font-size: 11.6pt; }
+.zine-card p {
+  font-size: 8.6pt;
+  line-height: 1.65;
+  color: var(--ink-body);
+  margin: 0 0 7px 0;
+  text-align: justify;
+}
+
+/* Compact Pocket Index (画报简讯) */
+.zine-pocket-index {
+  margin-top: 2px;
+  border-top: 1.5pt solid var(--red);
+  padding-top: 8px;
+}
+.pocket-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-family: var(--sans);
+  font-size: 7.6pt;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: var(--red);
+  margin-bottom: 9px;
+}
+.pocket-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+  align-items: start;
+}
+.pocket-item {
+  border-bottom: 0.5pt solid var(--rule);
+  padding-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+}
+.pocket-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 3px;
+}
+.pocket-num {
+  font-family: var(--mono);
+  font-size: 7.8pt;
+  font-weight: 800;
+  color: var(--red);
+}
+.pocket-item h3 {
+  font-family: var(--serif);
+  font-size: 10.2pt;
+  font-weight: 800;
+  line-height: 1.32;
+  margin: 0 0 4px 0;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.pocket-item p {
+  font-family: var(--sans);
+  font-size: 8.1pt;
+  line-height: 1.56;
+  color: var(--ink-body);
+  margin: 0 0 6px 0;
+}
+
+/* Source Footer */
+.z-meta-bar {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 0.5pt solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--sans);
+  font-size: 7.1pt;
+  color: var(--ink-muted);
+}
+.z-meta-l { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.z-src {
+  font-family: var(--mono);
+  font-size: 6.5pt;
+  font-weight: 700;
+  color: var(--ink);
+  border: 0.5pt solid var(--rule-dark);
+  padding: 0.5px 4px;
+}
+.z-meta-l a {
+  color: var(--red);
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 0.5pt solid var(--red);
+}
+.z-src-link {
+  font-family: var(--mono);
+  font-size: 6.4pt;
+  font-weight: 700;
+  color: var(--slate);
+  border-bottom: 0.5pt solid var(--slate);
+  text-decoration: none;
+}
+.fb-stamps { display: inline-flex; gap: 4px; align-items: center; flex-shrink: 0; }
+.fb-stamps a { opacity: 0.65; display: inline-flex; }
+.fb-stamps a:hover { opacity: 1; }
+.fb-stamps img { width: 13px; height: 13px; }
+
+.zine-footer {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 0.75pt solid var(--rule-dark);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: var(--mono);
+  font-size: 6.8pt;
+  color: var(--ink-muted);
+}
+
+/* Pictorial Media Framing */
+.zine-media .media-frame {
+  border: 0.5pt solid var(--rule-dark);
+  padding: 2px;
+  background: #FFFFFF;
+}
+.zine-split-portrait {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+.zine-split-square {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 12px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+
+/* Overflow Safety & Compaction */
+.cover-feature-title, .panel-hero h2, .zine-card h3, .pocket-item h3,
+.panel-hero p, .zine-card p, .pocket-item p {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+.sheet[data-density="compact"].cover-sheet { padding: 8mm 9.5mm; }
+.sheet[data-density="compact"] .pictorial-frame { padding: 6.5mm 8mm 6mm 8mm; gap: 7px; }
+.sheet[data-density="compact"] .zine-logo { font-size: 42pt; }
+.sheet[data-density="compact"] .cover-photo-frame { aspect-ratio: 21 / 10; max-height: 68mm; }
+.sheet[data-density="compact"] .cover-feature-title { font-size: 16.5pt; }
+.sheet[data-density="compact"] .cover-highlights-grid { padding: 6px 0; }
+.sheet[data-density="compact"] .toc-list { gap: 4px; }
+.sheet[data-density="compact"] .toc-row { padding-bottom: 3.5px; }
+.sheet[data-density="compact"] .sticky-text { font-size: 7.9pt; line-height: 1.54; }
+.sheet[data-density="compact"].inner-sheet { padding: 9.5mm 12mm; }
+.sheet[data-density="compact"] .panel-hero { padding-bottom: 9px; margin-bottom: 10px; }
+.sheet[data-density="compact"] .panel-hero p,
+.sheet[data-density="compact"] .zine-card p { font-size: 8.1pt; line-height: 1.5; margin-bottom: 5px; }
+.sheet[data-density="tight"].cover-sheet { padding: 7mm 8.5mm; }
+.sheet[data-density="tight"] .pictorial-frame { padding: 5.5mm 7mm 5mm 7mm; gap: 5.5px; }
+.sheet[data-density="tight"] .zine-logo { font-size: 36pt; }
+.sheet[data-density="tight"] .cover-photo-frame { aspect-ratio: 24 / 10; max-height: 58mm; }
+.sheet[data-density="tight"] .cover-feature-title { font-size: 15pt; }
+.sheet[data-density="tight"] .cover-feature-sub { font-size: 7.6pt; -webkit-line-clamp: 1; }
+.sheet[data-density="tight"] .cover-hl-card p { -webkit-line-clamp: 1; }
+.sheet[data-density="tight"] .toc-copy strong { font-size: 7.8pt; -webkit-line-clamp: 1; }
+.sheet[data-density="tight"] .toc-teaser { font-size: 6.7pt; }
+.sheet[data-density="tight"] .sticky-text { font-size: 7.5pt; line-height: 1.46; }
+.sheet[data-density="tight"].inner-sheet { padding: 8.5mm 11mm; }
+.sheet[data-density="tight"] .panel-hero { padding-bottom: 8px; margin-bottom: 8px; }
+.sheet[data-density="tight"] .panel-hero h2 { font-size: 13.8pt; }
+.sheet[data-density="tight"] .zine-card h3 { font-size: 10.6pt; }
+.sheet[data-density="tight"] .panel-hero p,
+.sheet[data-density="tight"] .zine-card p,
+.sheet[data-density="tight"] .pocket-item p { font-size: 7.6pt; line-height: 1.44; margin-bottom: 4px; }
+.sheet[data-density="ultra"].cover-sheet { padding: 6.5mm 8mm; }
+.sheet[data-density="ultra"] .pictorial-frame { padding: 5mm 6.5mm 4.5mm 6.5mm; gap: 4.5px; }
+.sheet[data-density="ultra"] .zine-logo { font-size: 32pt; }
+.sheet[data-density="ultra"] .cover-photo-frame { aspect-ratio: 26 / 10; max-height: 50mm; }
+.sheet[data-density="ultra"] .cover-highlights-grid { display: none; }
+.sheet[data-density="ultra"] .toc-copy strong { font-size: 7.6pt; -webkit-line-clamp: 1; }
+.sheet[data-density="ultra"] .sticky-text { font-size: 7.3pt; line-height: 1.42; }
+.sheet[data-density="ultra"].inner-sheet { padding: 7.5mm 10mm; }
+.sheet[data-density="ultra"] .panel-hero { padding-bottom: 6px; margin-bottom: 7px; gap: 12px; }
+.sheet[data-density="ultra"] .panel-hero h2 { font-size: 12.8pt; }
+.sheet[data-density="ultra"] .zine-card h3 { font-size: 10pt; }
+.sheet[data-density="ultra"] .panel-hero p,
+.sheet[data-density="ultra"] .zine-card p,
+.sheet[data-density="ultra"] .pocket-item p { font-size: 7.2pt; line-height: 1.38; margin-bottom: 3.5px; }
+.sheet[data-density="ultra"] .frog-comment { font-size: 7.2pt; padding: 3.5px 7px; }
+.sheet[data-density="micro"].cover-sheet { padding: 5.5mm 7mm; }
+.sheet[data-density="micro"] .pictorial-frame { padding: 4.5mm 6mm 4mm 6mm; gap: 3.5px; }
+.sheet[data-density="micro"] .zine-logo { font-size: 28pt; }
+.sheet[data-density="micro"] .cover-photo-frame { aspect-ratio: 28 / 10; max-height: 44mm; }
+.sheet[data-density="micro"] .cover-highlights-grid { display: none; }
+.sheet[data-density="micro"] .toc-teaser { display: none; }
+.sheet[data-density="micro"].inner-sheet { padding: 6.5mm 9mm; }
+.sheet[data-density="micro"] .zine-head { margin-bottom: 8px; }
+.sheet[data-density="micro"] .panel-hero { padding-bottom: 5px; margin-bottom: 6px; gap: 8px; }
+.sheet[data-density="micro"] .panel-hero h2 { font-size: 11.8pt; margin-bottom: 3px; }
+.sheet[data-density="micro"] .zine-card h3 { font-size: 9.4pt; margin-bottom: 3px; }
+.sheet[data-density="micro"] .panel-hero p,
+.sheet[data-density="micro"] .zine-card p,
+.sheet[data-density="micro"] .pocket-item p { font-size: 6.8pt; line-height: 1.32; margin-bottom: 2.5px; }
+.sheet[data-density="micro"] .media-landscape .media-frame { max-height: 112px; }
+.sheet[data-density="micro"] .media-portrait .media-frame { max-height: 138px; }
+.sheet[data-density="micro"] .frog-comment { font-size: 6.8pt; padding: 3px 6px; margin: 3px 0; }

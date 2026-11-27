@@ -1,0 +1,49 @@
+{
+  "id": "default-frog",
+  "name": "Paperboy Frog Official Hi-Bit Palette (25 Character + 4 FX)",
+  "cellSize": {
+    "width": 96,
+    "height": 96
+  },
+  "pivot": {
+    "x": 48,
+    "y": 88
+  },
+  "rules": {
+    "noPureBlackOutline": true,
+    "noPureWhite": true,
+    "lightDirection": "top-left-45deg",
+    "pixelGrid": "uniform-1x-no-mixels"
+  },
+  "colors": {
+    "outline_green_dark": "#172E1C",
+    "outline_green_soft": "#25452D",
+    "outline_brown_dark": "#2E1F0F",
+    "outline_brown_soft": "#543924",
+    "outline_red_dark": "#4B1D13",
+    "skin_highlight": "#8BB97B",
+    "skin_base": "#72A26D",
+    "skin_mid_shadow": "#537E59",
+    "skin_shadow": "#3D6249",
+    "belly_light": "#EBDAB4",
+    "belly_shadow": "#D1BF97",
+    "blush": "#CF8D6D",
+    "cap_highlight": "#D4B181",
+    "cap_base": "#BF966A",
+    "cap_shadow": "#99714B",
+    "cap_deep": "#755136",
+    "scarf_highlight": "#BD624E",
+    "scarf_base": "#A54F3E",
+    "scarf_shadow": "#783428",
+    "satchel_highlight": "#DFC59B",
+    "satchel_base": "#C9A97E",
+    "satchel_shadow": "#A4825A",
+    "paper_white": "#F4EAD8",
+    "paper_mid": "#D5CBB7",
+    "paper_ink": "#6C665B",
+    "fx_gold_light": "#F2D28B",
+    "fx_gold_mid": "#E0AF5E",
+    "fx_water_light": "#B8DAD8",
+    "fx_water_mid": "#6D9EB0"
+  }
+}

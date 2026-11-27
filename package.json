@@ -1,0 +1,68 @@
+{
+  "name": "paperboy-frog",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "author": "Asahi230035",
+  "description": "Paperboy Frog (青蛙送报员) — A Hi-bit pixel desktop pet that explores the open web and delivers bespoke newspaper & magazine PDFs.",
+  "homepage": "https://github.com/Asahi230035/paperboy-frog#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Asahi230035/paperboy-frog.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Asahi230035/paperboy-frog/issues"
+  },
+  "keywords": [
+    "electron",
+    "desktop-pet",
+    "pixel-art",
+    "ai-agent",
+    "newspaper",
+    "magazine",
+    "pdf",
+    "local-first",
+    "typescript",
+    "react"
+  ],
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests",
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "render:sample": "tsx scripts/render-sample.ts"
+  },
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "drizzle-orm": "^0.45.4",
+    "linkedom": "^0.18.15",
+    "openai": "^7.64.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "rss-parser": "^3.13.0",
+    "yaml": "^2.7.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.24.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^35.2.0",
+    "electron-vite": "^3.1.0",
+    "eslint": "^9.24.0",
+    "prettier": "^3.5.3",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.30.1",
+    "vite": "^6.2.6",
+    "vitest": "^3.1.2"
+  }
+}

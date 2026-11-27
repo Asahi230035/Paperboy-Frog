@@ -1,0 +1,150 @@
+/*
+ * Paperboy Frog — Shared A4 Print Base & Adaptive Media Slots
+ * Loaded before every theme.css so page geometry, pixel rendering, feedback stamps,
+ * and 5-slot responsive media containers stay consistent across all themes.
+ */
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 28px 16px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sheet {
+  width: 210mm;
+  height: 297mm;
+  margin: 0 auto 24px auto;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  page-break-after: always;
+  break-after: page;
+}
+
+.sheet:last-of-type {
+  page-break-after: auto;
+  break-after: auto;
+}
+
+@media print {
+  body {
+    background: none !important;
+    padding: 0 !important;
+  }
+  .sheet {
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+}
+
+.px {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Adaptive Media Slots (16:9 landscape, 3:4 portrait, 1:1 square, 2-up gallery) */
+.media-figure {
+  margin: 0;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.media-frame {
+  position: relative;
+  overflow: hidden;
+  display: block;
+  width: 100%;
+  background: #eae7e0;
+}
+
+.media-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+
+.media-landscape .media-frame {
+  aspect-ratio: 16 / 9;
+}
+
+.media-portrait .media-frame {
+  aspect-ratio: 3 / 4;
+}
+
+.media-portrait .media-frame img {
+  object-position: center 15%;
+}
+
+.media-square .media-frame {
+  aspect-ratio: 1 / 1;
+}
+
+.media-gallery-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.media-gallery-2 .media-frame {
+  aspect-ratio: 16 / 10;
+}
+
+.media-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 7pt;
+  line-height: 1.38;
+  color: var(--ink-muted);
+}
+
+.media-fig-tag {
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+
+/* Corner PDF Feedback Stamps */
+.fb-stamps {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.fb-stamps a {
+  opacity: 0.66;
+  display: inline-flex;
+}
+
+.fb-stamps a:hover {
+  opacity: 1;
+}
+
+.fb-stamps img {
+  width: 13px;
+  height: 13px;
+}
+
+/* Shared Micro-Density Media Cap */
+.sheet[data-density="micro"] .media-landscape .media-frame {
+  max-height: 112px;
+}
+
+.sheet[data-density="micro"] .media-portrait .media-frame {
+  max-height: 135px;
+}

@@ -1,0 +1,171 @@
+{
+  "id": "default-frog",
+  "name": "Paperboy Frog（青蛙送报员·默认皮肤）",
+  "version": "1.1.0",
+  "cellWidth": 96,
+  "cellHeight": 96,
+  "pivot": {
+    "x": 48,
+    "y": 88
+  },
+  "defaultScale": 2,
+  "palette": "palette.json",
+  "sheets": {
+    "core": "frog_core.png",
+    "life": "frog_life.png",
+    "delivery": "frog_delivery.png"
+  },
+  "clips": {
+    "idle_breathe": {
+      "sheet": "core",
+      "row": 0,
+      "frames": 6,
+      "fps": 3,
+      "loop": true
+    },
+    "walk_right": {
+      "sheet": "core",
+      "row": 1,
+      "frames": 4,
+      "fps": 7,
+      "loop": true
+    },
+    "hop_right": {
+      "sheet": "core",
+      "row": 2,
+      "frames": 4,
+      "fps": 7,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "react_click": {
+      "sheet": "core",
+      "row": 3,
+      "frames": 4,
+      "fps": 6,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "drag_dangle": {
+      "sheet": "core",
+      "row": 4,
+      "frames": 4,
+      "fps": 8,
+      "loop": true
+    },
+    "fish_enter": {
+      "sheet": "life",
+      "row": 0,
+      "frames": 3,
+      "fps": 4,
+      "loop": false,
+      "next": "fish_loop"
+    },
+    "fish_loop": {
+      "sheet": "life",
+      "row": 1,
+      "frames": 4,
+      "fps": 3,
+      "loop": true,
+      "minDurationMs": 12000,
+      "microEvents": [
+        "fish_catch"
+      ]
+    },
+    "fish_catch": {
+      "sheet": "life",
+      "row": 2,
+      "frames": 4,
+      "fps": 6,
+      "loop": false,
+      "next": "fish_loop"
+    },
+    "fish_exit": {
+      "sheet": "life",
+      "row": 3,
+      "frames": 2,
+      "fps": 4,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "nap_enter": {
+      "sheet": "life",
+      "row": 4,
+      "frames": 3,
+      "fps": 3,
+      "loop": false,
+      "next": "nap_loop"
+    },
+    "nap_loop": {
+      "sheet": "life",
+      "row": 5,
+      "frames": 6,
+      "fps": 2,
+      "loop": true,
+      "minDurationMs": 14000
+    },
+    "nap_exit": {
+      "sheet": "life",
+      "row": 6,
+      "frames": 3,
+      "fps": 4,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "read_paper": {
+      "sheet": "life",
+      "row": 7,
+      "frames": 6,
+      "fps": 2,
+      "loop": true,
+      "minDurationMs": 10000
+    },
+    "hold_paper": {
+      "sheet": "delivery",
+      "row": 0,
+      "frames": 4,
+      "fps": 4,
+      "loop": true
+    },
+    "deliver_gift": {
+      "sheet": "delivery",
+      "row": 1,
+      "frames": 6,
+      "fps": 5,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "react_happy": {
+      "sheet": "core",
+      "row": 5,
+      "frames": 4,
+      "fps": 6,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "react_note": {
+      "sheet": "core",
+      "row": 6,
+      "frames": 4,
+      "fps": 5,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "react_confused": {
+      "sheet": "core",
+      "row": 7,
+      "frames": 4,
+      "fps": 4,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "search_peek": {
+      "sheet": "core",
+      "row": 8,
+      "frames": 4,
+      "fps": 4,
+      "loop": true,
+      "minDurationMs": 8000
+    }
+  }
+}
