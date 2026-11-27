@@ -5,13 +5,13 @@
   "license": "MIT",
   "author": "Asahi230035",
   "description": "Paperboy Frog (青蛙送报员) — A Hi-bit pixel desktop pet that explores the open web and delivers bespoke newspaper & magazine PDFs.",
-  "homepage": "https://github.com/Asahi230035/paperboy-frog#readme",
+  "homepage": "https://github.com/Asahi230035/Paperboy-Frog#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Asahi230035/paperboy-frog.git"
+    "url": "https://github.com/Asahi230035/Paperboy-Frog.git"
   },
   "bugs": {
-    "url": "https://github.com/Asahi230035/paperboy-frog/issues"
+    "url": "https://github.com/Asahi230035/Paperboy-Frog/issues"
   },
   "keywords": [
     "electron",
@@ -38,8 +38,8 @@
     "test:watch": "vitest",
     "render:sample": "tsx scripts/render-sample.ts",
     "package:dir": "pnpm build && electron-builder --dir",
-    "package:mac": "pnpm build && electron-builder --mac",
-    "package:win": "pnpm build && electron-builder --win"
+    "package:mac": "pnpm build && electron-builder --mac --publish never",
+    "package:win": "pnpm build && electron-builder --win --publish never"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
