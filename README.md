@@ -128,6 +128,11 @@ pnpm dev
 | `pnpm test` | 运行 Vitest 全量单元测试、契约测试与端到端闭环测试 |
 | `pnpm test:watch` | 以监听模式运行 Vitest 测试 |
 | `pnpm render:sample` | 调用本地 Electron Chromium 重新渲染并质检 3 份样刊 PDF 至 `docs/showcase/` |
+| `pnpm package:mac` | 打包 macOS 桌面应用（`.dmg` 与 `.zip`，输出至 `release/`） |
+| `pnpm package:win` | 打包 Windows 桌面应用（NSIS 安装包与绿色便携版 `.exe`，输出至 `release/`） |
+| `pnpm package:dir` | 仅打包免安装解压目录，用于本地快速启动冒烟测试 |
+
+> **自动构建 Release**：推送形如 `v0.1.0` 的 Git Tag（或在 GitHub Actions 中手动触发 `Build & Release Desktop Apps` 工作流）即可在云端同时构建 macOS（Apple Silicon / Intel）与 Windows（x64）安装包并自动挂载至 GitHub Release。未签名 macOS 包首次打开若提示无法验证开发者，可右键 → 打开或执行 `xattr -cr "/Applications/Paperboy Frog.app"`。
 
 ---
 
@@ -165,9 +170,10 @@ paperboy-frog/
 │   ├── sprites/default-frog/   # 精细像素 Sprite Sheet、manifest.json 与色板
 │   ├── themes/                 # _shared/（共享打印基础与模块化样式）+ 3 套出版主题
 │   └── ui/                     # 9-Slice 边框、像素图标、性格立绘与系统托盘图标
+├── build/                      # macOS (.icns) / Windows (.ico) 桌面打包应用图标
 ├── docs/                       # 产品、美术、技术与执行文档及 showcase/ 真实样刊 PDF
 ├── scripts/                    # 样刊批量渲染与 DOM/PDF 自动化质检脚本
-└── tests/                      # Vitest 单元、契约与闭环测试套件（17 个测试文件 / 73 条用例）
+└── tests/                      # Vitest 单元、契约与闭环测试套件（17 个测试文件 / 74 条用例）
 ```
 
 ---

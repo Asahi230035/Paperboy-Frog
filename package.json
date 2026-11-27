@@ -36,7 +36,10 @@
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"tests/**/*.ts\"",
     "test": "vitest run",
     "test:watch": "vitest",
-    "render:sample": "tsx scripts/render-sample.ts"
+    "render:sample": "tsx scripts/render-sample.ts",
+    "package:dir": "pnpm build && electron-builder --dir",
+    "package:mac": "pnpm build && electron-builder --mac",
+    "package:win": "pnpm build && electron-builder --win"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
@@ -56,6 +59,7 @@
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
     "electron": "^35.2.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^3.1.0",
     "eslint": "^9.24.0",
     "prettier": "^3.5.3",

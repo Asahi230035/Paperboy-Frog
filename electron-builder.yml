@@ -1,0 +1,61 @@
+appId: com.paperboyfrog.app
+productName: Paperboy Frog
+copyright: Copyright © 2026 Asahi230035
+
+directories:
+  buildResources: build
+  output: release
+
+asar: true
+
+files:
+  - out/**/*
+  - package.json
+  - '!out/**/*.map'
+
+extraResources:
+  - from: assets
+    to: assets
+    filter:
+      - '**/*'
+      - '!**/.DS_Store'
+
+protocols:
+  - name: Paperboy Frog Protocol
+    schemes:
+      - paperboy
+
+mac:
+  category: public.app-category.news
+  icon: build/icon.icns
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  identity: null
+  target:
+    - dmg
+    - zip
+  artifactName: Paperboy-Frog-${version}-mac-${arch}.${ext}
+
+dmg:
+  title: Paperboy Frog ${version}
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Paperboy Frog
+  artifactName: Paperboy-Frog-${version}-win-${arch}-Setup.${ext}
+
+portable:
+  artifactName: Paperboy-Frog-${version}-win-${arch}-Portable.${ext}
