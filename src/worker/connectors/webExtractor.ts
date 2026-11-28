@@ -94,6 +94,24 @@ function parseOptionalDim(raw: string | null | undefined): number | undefined {
 }
 
 /**
+ * Computes language-balanced text richness units (CJK glyphs carry ~1.8x Latin information density)
+ * so Chinese and English articles are classified consistently as full_content / snippet / metadata_only.
+ */
+export function computeContentRichnessUnits(text: string): number {
+  const trimmed = text.trim();
+  if (!trimmed) return 0;
+  const cjk = (trimmed.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
+  return Math.round(cjk * 1.8 + (trimmed.length - cjk));
+}
+
+export function classifyEvidenceLevel(text: string): EvidenceLevel {
+  const units = computeContentRichnessUnits(text);
+  if (units >= 420) return 'full_content';
+  if (units >= 100) return 'snippet';
+  return 'metadata_only';
+}
+
+/**
  * Pure HTML -> Readability article + multi-image candidate extractor using linkedom.
  */
 export function extractWebArticleFromHtml(html: string, pageUrl: string): ExtractedWebArticle {
@@ -186,8 +204,7 @@ export function extractWebArticleFromHtml(html: string, pageUrl: string): Extrac
   const rawExcerpt = parsed?.excerpt?.trim();
   const safeExcerpt = rawExcerpt && !isMojibakeText(rawExcerpt) ? rawExcerpt : undefined;
 
-  const evidenceLevel: EvidenceLevel =
-    cleanText.length >= 260 ? 'full_content' : cleanText.length >= 60 ? 'snippet' : 'metadata_only';
+  const evidenceLevel: EvidenceLevel = classifyEvidenceLevel(cleanText);
 
   return {
     title: parsed?.title?.trim() || undefined,

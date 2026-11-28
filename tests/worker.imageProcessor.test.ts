@@ -161,11 +161,40 @@ describe('Image Processor & Multi-Image Extraction Pipeline', () => {
 
     expect(processed).toHaveLength(1);
     expect(processed[0]?.slot).toBe('landscape');
+    expect(processed[0]?.tier).toBe('editorial');
     expect(processed[0]?.width).toBe(1160);
     expect(processed[0]?.height).toBe(652);
     expect(processed[0]?.inlined).toBe(true);
     expect(processed[0]?.url.startsWith('data:image/jpeg;base64,')).toBe(true);
     expect(rejected).toHaveLength(2);
+
+    // Medium-small 360x220 image is accepted as 'thumbnail' tier and routed to compact 'square' slot
+    const thumbPng = makePngBytes(360, 220);
+    const subMinPng = makePngBytes(260, 160); // below 320x180 -> rejected!
+    const tierFetch = (async (url: string) => {
+      if (url.includes('thumb')) {
+        return new Response(Buffer.from(thumbPng), {
+          status: 200,
+          headers: { 'content-type': 'image/png' },
+        });
+      }
+      return new Response(Buffer.from(subMinPng), {
+        status: 200,
+        headers: { 'content-type': 'image/png' },
+      });
+    }) as unknown as typeof fetch;
+
+    const tierRes = await processImageCandidates(
+      [
+        { url: 'https://img.example.org/submin.png', source: 'article' },
+        { url: 'https://img.example.org/thumb.png', source: 'article' },
+      ],
+      { fetchFn: tierFetch, maxImages: 1 },
+    );
+    expect(tierRes.rejected).toHaveLength(1);
+    expect(tierRes.processed).toHaveLength(1);
+    expect(tierRes.processed[0]?.tier).toBe('thumbnail');
+    expect(tierRes.processed[0]?.slot).toBe('square');
   });
 
   it('infers editorial slots and matches pixel spot illustrations accurately', () => {

@@ -10,6 +10,7 @@ import {
   parsePaperboyProtocolUrl,
   type PdfQaReport,
 } from '@shared/index';
+import { DOM_PAGINATOR_AND_QA_SCRIPT } from '@shared/domPaginatorScript';
 import { countPdfPages } from './fileDelivery';
 
 export interface RenderPdfResult {
@@ -22,6 +23,8 @@ interface DomQaSnapshot {
   horizontalOverflow: boolean;
   verticalOverflow: boolean;
   autoCompactedSheets: number;
+  sparseSheets: number;
+  pageFillRatios: number[];
   overflowDetails: string[];
   brokenImagesCount: number;
   brokenImagesHidden: number;
@@ -139,131 +142,10 @@ export async function renderHtmlToPdf(html: string): Promise<RenderPdfResult> {
   try {
     await win.loadFile(tempHtmlPath);
 
-    // Wait for fonts + all images to finish decoding (isolated world bypasses page script-src 'none')
+    // Run Chromium real DOM-measured pagination, gap-filling, TOC sync & pre-print QA gate
     const domQa = (await win.webContents.executeJavaScriptInIsolatedWorld(999, [
       {
-        code: `(async () => {
-      if (document.fonts && document.fonts.ready) {
-        await document.fonts.ready;
-      }
-      // Match @media print geometry inside the 794px offscreen window so screen-preview body padding
-      // does not trigger false horizontal overflow (e.g. 809 > 794) before printToPDF runs.
-      document.body.style.padding = '0';
-      document.body.style.margin = '0';
-      for (const sh of Array.from(document.querySelectorAll('.sheet'))) {
-        sh.style.margin = '0';
-      }
-      const imgs = Array.from(document.querySelectorAll('img'));
-      await Promise.all(imgs.map((img) => {
-        if (img.complete) return Promise.resolve();
-        return new Promise((res) => {
-          img.addEventListener('load', res, { once: true });
-          img.addEventListener('error', res, { once: true });
-          setTimeout(res, 2500);
-        });
-      }));
-
-      let brokenImagesCount = 0;
-      let brokenImagesHidden = 0;
-      for (const img of imgs) {
-        if (img.naturalWidth === 0) {
-          brokenImagesCount += 1;
-          const fig = img.closest('.media-figure');
-          if (fig) {
-            const mediaCol = fig.closest('.hero-media-col, .manga-media-col');
-            const heroGrid = fig.closest('.panel-hero, .hero-manga-panel');
-            const splitGrid = fig.closest('.news-split-portrait, .news-split-square, .zine-split-portrait, .zine-split-square, .manga-split-sq');
-            fig.style.display = 'none';
-            if (mediaCol) {
-              mediaCol.style.display = 'none';
-            }
-            if (heroGrid) {
-              heroGrid.style.gridTemplateColumns = '1fr';
-            }
-            if (splitGrid) {
-              splitGrid.style.gridTemplateColumns = '1fr';
-            }
-          } else {
-            img.style.display = 'none';
-          }
-          brokenImagesHidden += 1;
-        }
-      }
-
-      const overflowDetails = [];
-      let horizontalOverflow = false;
-      let verticalOverflow = false;
-      let autoCompactedSheets = 0;
-
-      const sheets = Array.from(document.querySelectorAll('.sheet'));
-      const hasVerticalOverlap = (sheetEl) => {
-        const blocks = Array.from(sheetEl.children).filter((el) => {
-          const style = window.getComputedStyle(el);
-          return style.display !== 'none' && style.position !== 'absolute' && style.position !== 'fixed';
-        });
-        for (let a = 0; a < blocks.length - 1; a += 1) {
-          const rA = blocks[a].getBoundingClientRect();
-          const rB = blocks[a + 1].getBoundingClientRect();
-          if (rA.bottom > rB.top + 2) {
-            return true;
-          }
-        }
-        return false;
-      };
-
-      const sheetOverflows = (sheetEl) => {
-        if (sheetEl.scrollHeight > sheetEl.clientHeight + 3 || hasVerticalOverlap(sheetEl)) {
-          return true;
-        }
-        const framed = sheetEl.querySelector('.pictorial-frame, .cover-layer');
-        if (framed && framed.scrollHeight > framed.clientHeight + 2) {
-          return true;
-        }
-        return false;
-      };
-
-      const DENSITY_TIERS = ['compact', 'tight', 'ultra', 'micro'];
-      for (let i = 0; i < sheets.length; i += 1) {
-        const s = sheets[i];
-        // Strictly stay within fixed 297mm A4 sheet height (zero ghost spillover pages, 100% footer page match)
-        if (sheetOverflows(s)) {
-          autoCompactedSheets += 1;
-          for (const tier of DENSITY_TIERS) {
-            s.setAttribute('data-density', tier);
-            if (!sheetOverflows(s)) break;
-          }
-        }
-        if (s.scrollWidth > s.clientWidth + 2) {
-          horizontalOverflow = true;
-          overflowDetails.push('sheet[' + i + '] scrollWidth=' + s.scrollWidth + ' > clientWidth=' + s.clientWidth);
-        }
-        const framed = s.querySelector('.pictorial-frame, .cover-layer');
-        if (s.scrollHeight > s.clientHeight + 3 || (framed && framed.scrollHeight > framed.clientHeight + 2)) {
-          verticalOverflow = true;
-          overflowDetails.push('sheet[' + i + '] scrollHeight=' + s.scrollHeight + ' > clientHeight=' + s.clientHeight);
-        }
-        if (hasVerticalOverlap(s)) {
-          verticalOverflow = true;
-          overflowDetails.push('sheet[' + i + '] sibling vertical overlap detected');
-        }
-      }
-      if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
-        horizontalOverflow = true;
-        overflowDetails.push('doc scrollWidth=' + document.documentElement.scrollWidth + ' > clientWidth=' + document.documentElement.clientWidth);
-      }
-
-      const hrefs = Array.from(document.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') || '');
-      return {
-        sheetCount: sheets.length,
-        horizontalOverflow,
-        verticalOverflow,
-        autoCompactedSheets,
-        overflowDetails,
-        brokenImagesCount,
-        brokenImagesHidden,
-        hrefs,
-      };
-    })()`,
+        code: DOM_PAGINATOR_AND_QA_SCRIPT,
       },
     ])) as DomQaSnapshot;
 
@@ -279,6 +161,11 @@ export async function renderHtmlToPdf(html: string): Promise<RenderPdfResult> {
     const warnings: string[] = [...domQa.overflowDetails];
     if (domQa.autoCompactedSheets > 0) {
       warnings.push(`Auto-compacted ${domQa.autoCompactedSheets} dense sheet(s) to fit A4 bounds`);
+    }
+    if (domQa.sparseSheets > 0) {
+      warnings.push(
+        `${domQa.sparseSheets} sheet(s) remained under 50% fill (${domQa.pageFillRatios.join(', ')})`,
+      );
     }
     if (domQa.brokenImagesCount > 0) {
       warnings.push(
@@ -308,6 +195,8 @@ export async function renderHtmlToPdf(html: string): Promise<RenderPdfResult> {
         horizontalOverflow: domQa.horizontalOverflow,
         verticalOverflow: domQa.verticalOverflow,
         autoCompactedSheets: domQa.autoCompactedSheets,
+        sparseSheets: domQa.sparseSheets,
+        pageFillRatios: domQa.pageFillRatios,
         brokenImagesCount: domQa.brokenImagesCount,
         brokenImagesHidden: domQa.brokenImagesHidden,
         invalidLinks,

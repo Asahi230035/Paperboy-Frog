@@ -3,6 +3,7 @@ import {
   resolveMediaSlot,
   type EditionArticle,
   type EditionPlan,
+  type MediaAsset,
 } from '@shared/edition';
 import {
   buildPostmarkDataUri,
@@ -11,15 +12,14 @@ import {
 } from '../assetInliner';
 import {
   AdaptiveMediaBlock,
+  computeNaturalFrameStyle,
   isCompactBriefArticle,
-  ModularBlockRenderer,
-  prepareModularInnerPages,
   SourceFooter,
   TailPageClosingBand,
 } from '../components/EditorialParts';
 import {
+  chunkItems,
   estimateArticleWeight,
-  estimateBlockWeight,
   paginateArticlesByWeight,
   visualCharUnits,
 } from '../pagination';
@@ -40,12 +40,21 @@ function summarizeTeaser(article: EditionArticle, maxLen = 58): string {
   return `${raw.slice(0, maxLen).trim()}…`;
 }
 
+function pickCoverPhoto(allEntries: readonly EditionArticle[]): MediaAsset | undefined {
+  for (const entry of allEntries) {
+    const first = entry.media[0];
+    if (first && first.tier !== 'thumbnail') {
+      return first;
+    }
+  }
+  return undefined;
+}
+
 /**
- * FROG.ZINE — Classic 1970s–80s Chinese Pictorial & Literary Magazine (《人民画报》《读书》× The New Yorker)
- * - Clean archival white stock (#FAF9F6), ZERO heavy color-block slabs, ZERO neon/SaaS boxes
- * - Iconic Chinese pictorial cinnabar-red (#B82925) masthead & double-hairline cover border
- * - Real lead photograph featured directly on the cover (authentic pictorial magazine structure)
- * - Weight-balanced pagination so rich long-form articles never overflow or clip on any A4 page
+ * FROG.ZINE — Classic 1970s–80s Chinese Pictorial & Literary Magazine (Unified Atomic-Flow Edition)
+ * - Adaptive cover plate (wide landscape OR portrait split; skips blurry thumbnails)
+ * - Single unified flow stream starting right under Page 2's lead hero (zero half-empty Page 2!)
+ * - Chromium DOM-measured paginator packs all units & syncs exact Cover TOC P.XX numbers.
  */
 export function FrogZineDocument({ plan, assets }: FrogZineProps) {
   const isEn = plan.language === 'en';
@@ -64,57 +73,51 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
     new Set(allEntries.flatMap((a) => a.sources.map((s) => s.platform))),
   );
 
-  const useModularBlocks = Boolean(plan.blocks && plan.blocks.length > 0);
+  // Static fallback grouping for HTML preview & tests (re-packed by exact Chromium DOM heights for PDF)
   const page2Cards: EditionArticle[] = [];
-  if (!useModularBlocks) {
-    // Fit 0, 1, or 2 cards under the Page 2 lead hero based on actual combined text+media weight
-    const leadWeight = estimateArticleWeight(lead);
-    let page2UsedWeight = leadWeight;
-    for (const candidate of galleryItems.slice(0, 2)) {
-      const w = estimateArticleWeight(candidate);
-      if (page2UsedWeight + w <= 960) {
-        page2Cards.push(candidate);
-        page2UsedWeight += w;
-      } else {
-        break;
-      }
+  const leadWeight = estimateArticleWeight(lead);
+  let page2UsedWeight = leadWeight;
+  for (const candidate of galleryItems.slice(0, 2)) {
+    const w = estimateArticleWeight(candidate);
+    if (page2UsedWeight + w <= 960) {
+      page2Cards.push(candidate);
+      page2UsedWeight += w;
+    } else {
+      break;
     }
   }
   const page2Rich = page2Cards.filter((a) => !isCompactBriefArticle(a));
   const page2Compact = page2Cards.filter((a) => isCompactBriefArticle(a));
-  const modularLayout = useModularBlocks
-    ? prepareModularInnerPages(plan, new Set([lead.itemUid]), 940)
-    : null;
-  const extraPages = useModularBlocks
-    ? []
-    : paginateArticlesByWeight(galleryItems.slice(page2Cards.length), 940, 6);
-  const totalPages = 2 + (modularLayout ? modularLayout.pages.length : extraPages.length);
+  const extraPages = paginateArticlesByWeight(galleryItems.slice(page2Cards.length), 940, 6);
+  const totalPages = 2 + extraPages.length;
   const totalPagesStr = String(totalPages).padStart(2, '0');
 
-  // Compute exact page number per entry for the Cover Annotated Contents
   const pageByUid = new Map<string, number>();
   pageByUid.set(lead.itemUid, 2);
   for (const item of page2Cards) pageByUid.set(item.itemUid, 2);
-  if (modularLayout) {
-    modularLayout.pages.forEach((blocks, idx) => {
-      for (const b of blocks) {
-        for (const uid of b.articleUids) pageByUid.set(uid, 3 + idx);
-      }
-    });
-  } else {
-    extraPages.forEach((cards, idx) => {
-      for (const item of cards) pageByUid.set(item.itemUid, 3 + idx);
-    });
-  }
+  extraPages.forEach((cards, idx) => {
+    for (const item of cards) pageByUid.set(item.itemUid, 3 + idx);
+  });
+
   const leadSlot = resolveMediaSlot(lead.media);
   const leadHasMedia = leadSlot !== 'none';
   const leadBodyUnits = lead.paragraphs.reduce((acc, p) => acc + visualCharUnits(p), 0);
-  // Switch long lead copy (including portrait/square leads) to a top visual header + balanced 2-column prose
-  // so text never cramps into a narrow left column while leaving dead whitespace on the right.
   const useStackedZineHero =
     (!leadHasMedia && leadBodyUnits >= 180) || (leadHasMedia && leadBodyUnits >= 220);
-  const coverPhoto =
-    lead.media[0] ?? galleryItems.find((a) => resolveMediaSlot(a.media) !== 'none')?.media[0];
+
+  const coverPhoto = pickCoverPhoto(allEntries);
+  const coverIsPortrait = Boolean(
+    coverPhoto && coverPhoto.width && coverPhoto.height && coverPhoto.width / coverPhoto.height < 1.15,
+  );
+  const coverFrameStyle = coverPhoto
+    ? computeNaturalFrameStyle(
+        coverPhoto,
+        coverIsPortrait ? 0.78 : 16 / 9,
+        coverIsPortrait ? 0.65 : 1.25,
+        coverIsPortrait ? 1.15 : 2.1,
+      )
+    : undefined;
+
   const tocLimit = coverPhoto ? 4 : 5;
   const tocEntries = allEntries.slice(0, tocLimit).map((item) => ({
     item,
@@ -128,7 +131,7 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
   };
 
   const renderArticleCard = (article: EditionArticle, storyIndex: number, figIndex: number) => (
-    <article key={article.itemUid} className="zine-card">
+    <article key={article.itemUid} className="zine-card" data-article-uids={article.itemUid}>
       <div className="z-card-top">
         <span className="z-story-num">{String(storyIndex).padStart(2, '0')}</span>
         <div className="z-kicker-row">
@@ -141,7 +144,13 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
         </div>
       </div>
       <h3 className={renderZineTitleClass(article)}>{article.title}</h3>
-      <AdaptiveMediaBlock media={article.media} styleMode="zine" figIndex={figIndex}>
+      {article.deck && <p className="hero-deck">{article.deck}</p>}
+      <AdaptiveMediaBlock
+        media={article.media}
+        styleMode="zine"
+        figIndex={figIndex}
+        slotContext="card"
+      >
         {article.paragraphs.map((p, pIdx) => (
           <p key={pIdx}>{p}</p>
         ))}
@@ -162,48 +171,62 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
     </article>
   );
 
-  const renderPocketIndex = (items: readonly EditionArticle[], startNumber: number) => {
-    if (items.length === 0) return null;
-    return (
-      <div className="zine-pocket-index">
-        <div className="pocket-head">
-          <span>{isEn ? 'SHORT NOTES · POCKET INDEX' : '画报简讯 · POCKET INDEX'}</span>
-          <span>
-            {String(items.length).padStart(2, '0')} {isEn ? 'NOTES' : '则'}
-          </span>
-        </div>
-        <div
-          className="pocket-grid"
-          style={items.length === 1 ? { gridTemplateColumns: '1fr' } : undefined}
-        >
-          {items.map((article, idx) => (
-            <article key={article.itemUid} className="pocket-item">
-              <div className="pocket-item-head">
-                <span className="pocket-num">{String(startNumber + idx).padStart(2, '0')}</span>
-                <span className="z-kicker">{article.eyebrow}</span>
-              </div>
-              <h3 className={renderZineTitleClass(article)}>{article.title}</h3>
-              {article.paragraphs.slice(0, 2).map((p, pIdx) => (
-                <p key={pIdx}>{p}</p>
-              ))}
-              <SourceFooter
-                editionId={plan.editionId}
-                article={article}
-                assets={assets}
-                variant="zine"
-                language={plan.language}
-              />
-            </article>
-          ))}
+  const renderPocketRows = (items: readonly EditionArticle[], startNumber: number, keyPrefix: string) =>
+    chunkItems(items, 2).map((row, rIdx) => (
+      <div
+        key={`${keyPrefix}-pocket-${rIdx}`}
+        className="flow-unit"
+        data-flow-unit="wire-pair"
+        data-gap-filler="true"
+        data-article-uids={row.map((a) => a.itemUid).join(',')}
+      >
+        <div className="zine-pocket-index">
+          <div className="pocket-head">
+            <span>{isEn ? 'SHORT NOTES · POCKET INDEX' : '画报简讯 · POCKET INDEX'}</span>
+            <span>
+              {String(row.length).padStart(2, '0')} {isEn ? 'NOTES' : '则'}
+            </span>
+          </div>
+          <div
+            className="pocket-grid"
+            style={row.length === 1 ? { gridTemplateColumns: '1fr' } : undefined}
+          >
+            {row.map((article, idx) => (
+              <article key={article.itemUid} className="pocket-item">
+                <div className="pocket-item-head">
+                  <span className="pocket-num">
+                    {String(startNumber + rIdx * 2 + idx).padStart(2, '0')}
+                  </span>
+                  <span className="z-kicker">{article.eyebrow}</span>
+                </div>
+                <h3 className={renderZineTitleClass(article)}>{article.title}</h3>
+                {article.paragraphs.slice(0, 2).map((p, pIdx) => (
+                  <p key={pIdx}>{p}</p>
+                ))}
+                {article.frogTake && (
+                  <div className="frog-comment">
+                    <strong>{isEn ? 'NOTE · ' : '蛙评 · '}</strong>
+                    <span>{article.frogTake}</span>
+                  </div>
+                )}
+                <SourceFooter
+                  editionId={plan.editionId}
+                  article={article}
+                  assets={assets}
+                  variant="zine"
+                  language={plan.language}
+                />
+              </article>
+            ))}
+          </div>
         </div>
       </div>
-    );
-  };
+    ));
 
   return (
     <>
       {/* ================= PAGE 1: 1970s–80s PICTORIAL / LITERARY MAGAZINE COVER ================= */}
-      <section className="sheet cover-sheet">
+      <section className="sheet cover-sheet" data-sheet-role="fixed">
         <div className="pictorial-frame">
           <div className="cover-topbar">
             <span>
@@ -226,10 +249,9 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
             </div>
           </div>
 
-          {/* Centerpiece: Real Cover Photograph (like 人民画报 / The New Yorker) or Dignified Typographic Plate */}
           {coverPhoto ? (
-            <div className="cover-photo-plate">
-              <div className="cover-photo-frame">
+            <div className={`cover-photo-plate${coverIsPortrait ? ' is-portrait' : ''}`}>
+              <div className="cover-photo-frame" style={coverFrameStyle}>
                 <img src={coverPhoto.url} alt={coverPhoto.caption ?? plan.title} />
               </div>
               <div className="cover-title-strip">
@@ -264,7 +286,6 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
             </div>
           )}
 
-          {/* Classic Magazine Teasers (adapts smoothly to 1-3 items) */}
           <div
             className="cover-highlights-grid"
             style={
@@ -285,7 +306,6 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
             ))}
           </div>
 
-          {/* Lower Classic Two-Column Directory & Foreword */}
           <div className="cover-bottom">
             <div className="toc-box">
               <div>
@@ -297,7 +317,7 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
                 </div>
                 <div className="toc-list">
                   {tocEntries.map(({ item, pageNum }, idx) => (
-                    <div key={item.itemUid} className="toc-row">
+                    <div key={item.itemUid} className="toc-row" data-toc-uid={item.itemUid}>
                       <span className="toc-num">{String(idx + 1).padStart(2, '0')}</span>
                       <div className="toc-copy">
                         <strong>{item.title}</strong>
@@ -353,17 +373,81 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
         </div>
       </section>
 
-      {/* ================= PAGE 2: PICTORIAL FEATURE SPREAD ================= */}
-      <section className="sheet inner-sheet">
+      {/* ================= PAGE 2+: UNIFIED PICTORIAL FLOW SPREADS ================= */}
+      <section className="sheet inner-sheet" data-sheet-role="flow">
         <div className="zine-head">
           <strong>FROG.ZINE · NO.{issueNumStr}</strong>
-          <span>{plan.topicBanner}</span>
+          <span data-page-counter={`${plan.topicBanner} · PAGE {p} / {t}`}>
+            {plan.topicBanner} · PAGE 02 / {totalPagesStr}
+          </span>
         </div>
 
-        {useStackedZineHero ? (
-          <article className="panel-hero hero-stacked">
-            <div
-              className={`zine-hero-top${!leadHasMedia ? ' no-media' : leadSlot === 'portrait' ? ' portrait-media' : leadSlot === 'square' ? ' square-media' : ''}`}
+        <div className="flow-sheet-body">
+          {useStackedZineHero ? (
+            <article
+              className="flow-unit panel-hero hero-stacked"
+              data-flow-unit="lead"
+              data-article-uids={lead.itemUid}
+            >
+              <div
+                className={`zine-hero-top${!leadHasMedia ? ' no-media' : leadSlot === 'portrait' ? ' portrait-media' : leadSlot === 'square' ? ' square-media' : ''}`}
+                style={!leadHasMedia ? { gridTemplateColumns: '1fr' } : undefined}
+              >
+                <div className="hero-text-col">
+                  <div className="z-kicker-row">
+                    <span className="z-kicker">{isEn ? '01 · FEATURE' : '01 · 专题主打'}</span>
+                    <span className="z-kicker-tag">/ {lead.eyebrow}</span>
+                    {distinctTags(lead, 1).map((tag) => (
+                      <span key={tag} className="z-kicker-tag">
+                        / {tag}
+                      </span>
+                    ))}
+                  </div>
+                  <h2 className={renderZineTitleClass(lead)}>{lead.title}</h2>
+                  {lead.deck && <p className="hero-deck">{lead.deck}</p>}
+                  {lead.frogTake && (
+                    <div className="frog-comment">
+                      <strong>{isEn ? "EDITOR'S NOTE · " : '编者按 · '}</strong>
+                      <span>{lead.frogTake}</span>
+                    </div>
+                  )}
+                </div>
+
+                {leadHasMedia && (
+                  <div className="hero-media-col">
+                    <AdaptiveMediaBlock
+                      media={lead.media}
+                      styleMode="zine"
+                      figIndex={1}
+                      slotContext="hero"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="zine-two-col-body">
+                {lead.paragraphs.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+              </div>
+
+              <SourceFooter
+                editionId={plan.editionId}
+                article={lead}
+                assets={assets}
+                variant="zine"
+                language={plan.language}
+              />
+            </article>
+          ) : (
+            <article
+              className="flow-unit panel-hero"
+              data-flow-unit="lead"
+              data-article-uids={lead.itemUid}
+              style={{
+                gridTemplateColumns: leadHasMedia ? '6fr 6fr' : '1fr',
+                alignItems: 'start',
+              }}
             >
               <div className="hero-text-col">
                 <div className="z-kicker-row">
@@ -377,222 +461,136 @@ export function FrogZineDocument({ plan, assets }: FrogZineProps) {
                 </div>
                 <h2 className={renderZineTitleClass(lead)}>{lead.title}</h2>
                 {lead.deck && <p className="hero-deck">{lead.deck}</p>}
-                {lead.frogTake && (
+                {lead.paragraphs.map((p, idx) => (
+                  <p key={idx}>{p}</p>
+                ))}
+
+                {!leadHasMedia && lead.frogTake && (
                   <div className="frog-comment">
                     <strong>{isEn ? "EDITOR'S NOTE · " : '编者按 · '}</strong>
                     <span>{lead.frogTake}</span>
                   </div>
                 )}
+
+                <SourceFooter
+                  editionId={plan.editionId}
+                  article={lead}
+                  assets={assets}
+                  variant="zine"
+                  language={plan.language}
+                />
               </div>
 
               {leadHasMedia && (
                 <div className="hero-media-col">
-                  <AdaptiveMediaBlock media={lead.media} styleMode="zine" figIndex={1} />
+                  <AdaptiveMediaBlock
+                    media={lead.media}
+                    styleMode="zine"
+                    figIndex={1}
+                    slotContext="hero"
+                  />
+                  {lead.frogTake && (
+                    <div className="frog-comment" style={{ margin: 0 }}>
+                      <strong>{isEn ? "EDITOR'S NOTE · " : '编者按 · '}</strong>
+                      <span>{lead.frogTake}</span>
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
+            </article>
+          )}
 
-            <div className="zine-two-col-body">
-              {lead.paragraphs.slice(0, 4).map((p, idx) => (
-                <p key={idx}>{p}</p>
-              ))}
-            </div>
-
-            <SourceFooter
-              editionId={plan.editionId}
-              article={lead}
-              assets={assets}
-              variant="zine"
-              language={plan.language}
-            />
-          </article>
-        ) : (
-          <article
-            className="panel-hero"
-            style={{
-              gridTemplateColumns: leadHasMedia ? '6fr 6fr' : '1fr',
-              alignItems: 'start',
-            }}
-          >
-            <div className="hero-text-col">
-              <div className="z-kicker-row">
-                <span className="z-kicker">{isEn ? '01 · FEATURE' : '01 · 专题主打'}</span>
-                <span className="z-kicker-tag">/ {lead.eyebrow}</span>
-                {distinctTags(lead, 1).map((tag) => (
-                  <span key={tag} className="z-kicker-tag">
-                    / {tag}
-                  </span>
-                ))}
-              </div>
-              <h2 className={renderZineTitleClass(lead)}>{lead.title}</h2>
-              {lead.deck && <p className="hero-deck">{lead.deck}</p>}
-              {lead.paragraphs.slice(0, 3).map((p, idx) => (
-                <p key={idx}>{p}</p>
-              ))}
-
-              {!leadHasMedia && lead.frogTake && (
-                <div className="frog-comment">
-                  <strong>{isEn ? "EDITOR'S NOTE · " : '编者按 · '}</strong>
-                  <span>{lead.frogTake}</span>
-                </div>
+          {chunkItems(page2Rich, 2).map((pair, pIdx) => (
+            <div
+              key={`p2-rich-${pIdx}`}
+              className="flow-unit zine-grid-2"
+              data-flow-unit="feature-pair"
+              data-article-uids={pair.map((a) => a.itemUid).join(',')}
+              style={pair.length === 1 ? { gridTemplateColumns: '1fr' } : undefined}
+            >
+              {pair.map((article, idx) =>
+                renderArticleCard(article, 2 + pIdx * 2 + idx, 2 + pIdx * 2 + idx),
               )}
-
-              <SourceFooter
-                editionId={plan.editionId}
-                article={lead}
-                assets={assets}
-                variant="zine"
-                language={plan.language}
-              />
             </div>
+          ))}
 
-            {leadHasMedia && (
-              <div className="hero-media-col">
-                <AdaptiveMediaBlock media={lead.media} styleMode="zine" figIndex={1} />
-                {lead.frogTake && (
-                  <div className="frog-comment" style={{ margin: 0 }}>
-                    <strong>{isEn ? "EDITOR'S NOTE · " : '编者按 · '}</strong>
-                    <span>{lead.frogTake}</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </article>
-        )}
-
-        {page2Rich.length > 0 && (
-          <div
-            className="zine-grid-2"
-            style={page2Rich.length === 1 ? { gridTemplateColumns: '1fr' } : undefined}
-          >
-            {page2Rich.map((article, idx) => renderArticleCard(article, idx + 2, idx + 2))}
-          </div>
-        )}
-
-        {renderPocketIndex(page2Compact, 2 + page2Rich.length)}
+          {renderPocketRows(page2Compact, 2 + page2Rich.length, 'p2')}
+        </div>
 
         <footer className="zine-footer">
-          <span>
+          <span data-page-counter={`FROG.ZINE · ISSUE ${issueNumStr} · PAGE {p} / {t}`}>
             FROG.ZINE · ISSUE {issueNumStr} · PAGE 02 / {totalPagesStr}
           </span>
           <span>{isEn ? 'ILLUSTRATED CULTURAL PRESS' : '青蛙画报 · 本地核验刊印'}</span>
         </footer>
       </section>
 
-      {/* ================= PAGE 3+: AGENT MODULAR PICTORIAL PAGES ================= */}
-      {modularLayout &&
-        modularLayout.pages.map((pageBlocks, pageIdx) => {
-          const pageNum = pageIdx + 3;
-          const pageNumStr = String(pageNum).padStart(2, '0');
-          const isLastPage = pageIdx === modularLayout.pages.length - 1;
-          const pageWeight = pageBlocks.reduce(
-            (sum, b) => sum + estimateBlockWeight(b, modularLayout.articleByUid),
-            0,
-          );
-          return (
-            <section key={`zine-mod-p-${pageNum}`} className="sheet inner-sheet">
-              <div className="zine-head">
-                <strong>FROG.ZINE · NO.{issueNumStr}</strong>
-                <span>
-                  {isEn ? 'CURATED SPREAD' : '专题编排页'} · PAGE {pageNumStr} / {totalPagesStr}
-                </span>
-              </div>
+      {extraPages.map((pageCards, pageIdx) => {
+        const pageNum = pageIdx + 3;
+        const pageNumStr = String(pageNum).padStart(2, '0');
+        const priorExtraCount = extraPages
+          .slice(0, pageIdx)
+          .reduce((sum, page) => sum + page.length, 0);
+        const baseStoryNo = 2 + page2Cards.length + priorExtraCount;
+        const pageRich = pageCards.filter((a) => !isCompactBriefArticle(a));
+        const pageCompact = pageCards.filter((a) => isCompactBriefArticle(a));
 
-              <div className="mod-page-stack">
-                {pageBlocks.map((block, bIdx) => (
-                  <ModularBlockRenderer
-                    key={block.id}
-                    block={block}
-                    plan={plan}
-                    articleByUid={modularLayout.articleByUid}
-                    assets={assets}
-                    themeStyle="zine"
-                    figStartIndex={2 + pageIdx * 4 + bIdx}
-                  />
-                ))}
-              </div>
+        return (
+          <section key={`zine-p-${pageNum}`} className="sheet inner-sheet" data-sheet-role="flow">
+            <div className="zine-head">
+              <strong>FROG.ZINE · NO.{issueNumStr}</strong>
+              <span
+                data-page-counter={`${isEn ? 'CULTURAL ARCHIVE' : '选读续页'} · PAGE {p} / {t}`}
+              >
+                {isEn ? 'CULTURAL ARCHIVE' : '选读续页'} · PAGE {pageNumStr} / {totalPagesStr}
+              </span>
+            </div>
 
-              {isLastPage && pageWeight < 560 && (
-                <TailPageClosingBand
-                  plan={plan}
-                  assets={assets}
-                  themeStyle="zine"
-                  postmarkUri={postmarkUri}
-                />
-              )}
-
-              <footer className="zine-footer">
-                <span>
-                  FROG.ZINE · ISSUE {issueNumStr} · PAGE {pageNumStr} / {totalPagesStr}
-                </span>
-                <span>
-                  {isEn
-                    ? 'Tap corner stamps to guide next issue'
-                    : '点右下角印章可向桌角编辑部反馈阅读偏好'}
-                </span>
-              </footer>
-            </section>
-          );
-        })}
-
-      {/* ================= PAGE 3+: PICTORIAL ARCHIVE PAGES ================= */}
-      {!modularLayout &&
-        extraPages.map((pageCards, pageIdx) => {
-          const pageNum = pageIdx + 3;
-          const pageNumStr = String(pageNum).padStart(2, '0');
-          const isLastPage = pageIdx === extraPages.length - 1;
-          const priorExtraCount = extraPages
-            .slice(0, pageIdx)
-            .reduce((sum, page) => sum + page.length, 0);
-          const baseStoryNo = 2 + page2Cards.length + priorExtraCount;
-          const pageRich = pageCards.filter((a) => !isCompactBriefArticle(a));
-          const pageCompact = pageCards.filter((a) => isCompactBriefArticle(a));
-          const pageWeight = pageCards.reduce((sum, a) => sum + estimateArticleWeight(a), 0);
-
-          return (
-            <section key={`zine-p-${pageNum}`} className="sheet inner-sheet">
-              <div className="zine-head">
-                <strong>FROG.ZINE · NO.{issueNumStr}</strong>
-                <span>
-                  {isEn ? 'CULTURAL ARCHIVE' : '选读续页'} · PAGE {pageNumStr} / {totalPagesStr}
-                </span>
-              </div>
-
-              {pageRich.length > 0 && (
+            <div className="flow-sheet-body">
+              {chunkItems(pageRich, 2).map((pair, pairIdx) => (
                 <div
-                  className="zine-grid-2"
-                  style={pageRich.length === 1 ? { gridTemplateColumns: '1fr' } : undefined}
+                  key={`zine-pair-${pageNum}-${pairIdx}`}
+                  className="flow-unit zine-grid-2"
+                  data-flow-unit="feature-pair"
+                  data-article-uids={pair.map((a) => a.itemUid).join(',')}
+                  style={pair.length === 1 ? { gridTemplateColumns: '1fr' } : undefined}
                 >
-                  {pageRich.map((article, idx) =>
-                    renderArticleCard(article, baseStoryNo + idx, baseStoryNo + idx),
+                  {pair.map((article, idx) =>
+                    renderArticleCard(
+                      article,
+                      baseStoryNo + pairIdx * 2 + idx,
+                      baseStoryNo + pairIdx * 2 + idx,
+                    ),
                   )}
                 </div>
-              )}
+              ))}
 
-              {renderPocketIndex(pageCompact, baseStoryNo + pageRich.length)}
+              {renderPocketRows(pageCompact, baseStoryNo + pageRich.length, `p${pageNum}`)}
+            </div>
 
-              {isLastPage && pageWeight < 620 && (
-                <TailPageClosingBand
-                  plan={plan}
-                  assets={assets}
-                  themeStyle="zine"
-                  postmarkUri={postmarkUri}
-                />
-              )}
+            <footer className="zine-footer">
+              <span data-page-counter={`FROG.ZINE · ISSUE ${issueNumStr} · PAGE {p} / {t}`}>
+                FROG.ZINE · ISSUE {issueNumStr} · PAGE {pageNumStr} / {totalPagesStr}
+              </span>
+              <span>
+                {isEn
+                  ? 'Tap corner stamps to guide next issue'
+                  : '点右下角印章可向桌角编辑部反馈阅读偏好'}
+              </span>
+            </footer>
+          </section>
+        );
+      })}
 
-              <footer className="zine-footer">
-                <span>
-                  FROG.ZINE · ISSUE {issueNumStr} · PAGE {pageNumStr} / {totalPagesStr}
-                </span>
-                <span>
-                  {isEn
-                    ? 'Tap corner stamps to guide next issue'
-                    : '点右下角印章可向桌角编辑部反馈阅读偏好'}
-                </span>
-              </footer>
-            </section>
-          );
-        })}
+      {/* Hidden colophon template mounted automatically by Chromium if trailing sheet fill < 60% */}
+      <div className="tail-colophon-bank" data-tail-colophon="true">
+        <TailPageClosingBand
+          plan={plan}
+          assets={assets}
+          themeStyle="zine"
+          postmarkUri={postmarkUri}
+        />
+      </div>
     </>
   );
 }

@@ -207,8 +207,8 @@ describe('FrogChatAgent (Chat Mode + Tools + Soft Handoff)', () => {
   });
 });
 
-describe('Lightweight Editorial Blueprint Agent (Autonomous Search + Multi-Source Synthesis + Blocks)', () => {
-  it('runs search_sources -> self-corrects hallucinated UID -> commits compact multi-source blueprint with modular blocks', async () => {
+describe('Stage 1 ReAct Editorial Research Agent (Autonomous Search + Multi-Source Synthesis)', () => {
+  it('runs search_sources -> self-corrects hallucinated UID -> commits compact content-only multi-source blueprint', async () => {
     const stubItems: ContentItem[] = [
       {
         uid: 'src_bp_01',
@@ -284,14 +284,13 @@ describe('Lightweight Editorial Blueprint Agent (Autonomous Search + Multi-Sourc
                 frogEditorNote:
                   '呱，今晚在灯下整理了轻量化 Agent 与模块化排版两篇好文，一起翻阅吧。',
                 articleSlots: [{ articleId: 'lead_1', sourceUids: ['fake_uid_999'], role: 'lead' }],
-                blocks: [],
               },
             },
           ],
           tokensUsed: 220,
           model: 'mock-fast',
         },
-        // Step 3: self-corrected multi-source blueprint + modular blocks
+        // Step 3: self-corrected multi-source blueprint (content-only, layout handled by DOM paginator)
         {
           content: '',
           toolCalls: [
@@ -301,7 +300,7 @@ describe('Lightweight Editorial Blueprint Agent (Autonomous Search + Multi-Sourc
               arguments: {
                 themeId: 'frog_zine',
                 issueTitle: '轻量化 Agent 与纸页美学',
-                issueSubtitle: '自主规划蓝图 + 稳态分批撰稿的新架构实践',
+                issueSubtitle: '自主规划采风 + 稳态分批撰稿的新架构实践',
                 frogEditorNote:
                   '呱，把两篇互补的技术观察合在一期画报里，既保留自主思考，又不怕长文截断。',
                 articleSlots: [
@@ -311,16 +310,6 @@ describe('Lightweight Editorial Blueprint Agent (Autonomous Search + Multi-Sourc
                     role: 'lead',
                     angle: '对比两段式蓝图 Agent 与传统大一统工具调用的稳定性优势',
                     spotKind: 'tech',
-                  },
-                ],
-                blocks: [
-                  {
-                    id: 'blk_quote',
-                    kind: 'quote_callout',
-                    heading: '本期案头金句',
-                    quoteText: '让 Agent 专注思考与决策，把大段写作交给稳态分批管线。',
-                    frogComment: '呱，轻装上阵才跑得又快又稳！',
-                    articleIds: [],
                   },
                 ],
               },
@@ -360,7 +349,6 @@ describe('Lightweight Editorial Blueprint Agent (Autonomous Search + Multi-Sourc
     expect(outcome.blueprint).not.toBeNull();
     expect(outcome.blueprint!.themeId).toBe('frog_zine');
     expect(outcome.blueprint!.articleSlots[0]?.sourceUids).toEqual(['src_bp_01', 'src_bp_02']);
-    expect(outcome.blueprint!.blocks).toHaveLength(1);
     expect(outcome.stepsUsed).toBe(3);
     expect(progressEvents.length).toBeGreaterThan(0);
   });

@@ -1,16 +1,13 @@
 import { nativeImage } from 'electron';
 import type { HostImageProcessRequest, HostImageProcessResponse } from '@shared/ipc';
 
-const TARGET_RATIOS: Record<HostImageProcessRequest['targetSlot'], number> = {
-  landscape: 16 / 9,
-  portrait: 3 / 4,
-  square: 1,
-};
+const MAX_NATURAL_RATIO = 2.25;
+const MIN_NATURAL_RATIO = 0.55;
 
 /**
  * Uses Electron's built-in Chromium-backed `nativeImage` (zero extra native C++ addons)
- * to center-crop (with slight upward bias for portraits/characters), resize for crisp A4 print,
- * and compress fetched web images into compact JPEG data URIs.
+ * to preserve each image's natural aspect ratio (only gently clamping extreme banners/tall strips),
+ * downscale cleanly for crisp A4 print without ever upscaling, and compress into compact JPEG data URIs.
  */
 export function processImageWithNativeImage(
   req: HostImageProcessRequest,
@@ -25,28 +22,21 @@ export function processImageWithNativeImage(
     const origSize = img.getSize();
     if (origSize.width <= 0 || origSize.height <= 0) return null;
 
-    const targetRatio = TARGET_RATIOS[req.targetSlot];
     const currentRatio = origSize.width / origSize.height;
 
-    // Only crop if aspect ratio diverges meaningfully (> 12%) from target editorial slot
-    if (Math.abs(currentRatio - targetRatio) / targetRatio > 0.12) {
-      let cropW = origSize.width;
-      let cropH = origSize.height;
-      let cropX = 0;
-      let cropY = 0;
-
-      if (currentRatio > targetRatio) {
-        // Image is wider than slot -> crop horizontally centered
-        cropW = Math.max(1, Math.round(origSize.height * targetRatio));
-        cropX = Math.max(0, Math.floor((origSize.width - cropW) / 2));
-      } else {
-        // Image is taller than slot -> crop vertically with upward 22% bias (preserves faces/UI headers)
-        cropH = Math.max(1, Math.round(origSize.width / targetRatio));
-        cropY = Math.max(0, Math.floor((origSize.height - cropH) * 0.22));
+    // Preserve natural composition (4:3, 3:4, 1:1, 16:10, 16:9, etc.); only clamp extreme ratios
+    if (currentRatio > MAX_NATURAL_RATIO) {
+      const cropW = Math.max(1, Math.round(origSize.height * MAX_NATURAL_RATIO));
+      const cropX = Math.max(0, Math.floor((origSize.width - cropW) / 2));
+      if (cropX + cropW <= origSize.width) {
+        img = img.crop({ x: cropX, y: 0, width: cropW, height: origSize.height });
       }
-
-      if (cropX + cropW <= origSize.width && cropY + cropH <= origSize.height) {
-        img = img.crop({ x: cropX, y: cropY, width: cropW, height: cropH });
+    } else if (currentRatio < MIN_NATURAL_RATIO) {
+      // Gentle top-biased trim (18%) keeps character heads / article headers intact
+      const cropH = Math.max(1, Math.round(origSize.width / MIN_NATURAL_RATIO));
+      const cropY = Math.max(0, Math.floor((origSize.height - cropH) * 0.18));
+      if (cropY + cropH <= origSize.height) {
+        img = img.crop({ x: 0, y: cropY, width: origSize.width, height: cropH });
       }
     }
 

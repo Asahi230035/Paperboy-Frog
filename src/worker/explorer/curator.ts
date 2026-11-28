@@ -5,10 +5,11 @@ import {
   type AllowedSourceReference,
   type EditionArticle,
   type EditionPlan,
+  type MediaAsset,
   type SpotIllustrationKind,
 } from '@shared/edition';
 import type { EditorialLanguage, ExploreTaskCreate, MemoryItem } from '@shared/types';
-import { isMojibakeText } from '../connectors/webExtractor';
+import { computeContentRichnessUnits, isMojibakeText } from '../connectors/webExtractor';
 import type { UnifiedLlmClient } from '../llm/client';
 import type { PersonaConfig, PersonaManager } from '../persona/loader';
 import type { ExploreBudgetLimiter } from './budget';
@@ -233,6 +234,7 @@ function buildArticleFromItem(
   persona: PersonaConfig,
   override?: EnrichedArticleItem,
   spotKind?: SpotIllustrationKind,
+  verifiedMedia?: readonly MediaAsset[],
 ): EditionArticle {
   const isMetadataOnly = item.evidenceLevel === 'metadata_only';
   const isEn = language === 'en';
@@ -253,7 +255,7 @@ function buildArticleFromItem(
     const text = (item.rawText ?? '').trim();
     if (text.length > 0) {
       const maxParas = role === 'lead' ? 3 : role === 'feature' ? 2 : 1;
-      const targetChars = role === 'lead' ? 190 : role === 'feature' ? 175 : 170;
+      const targetChars = role === 'lead' ? 220 : role === 'feature' ? 190 : 170;
       paragraphs = splitIntoRichParagraphs(text, maxParas, targetChars);
     } else {
       paragraphs = [
@@ -291,6 +293,16 @@ function buildArticleFromItem(
       ? buildFallbackFrogTake(item, persona, isEn)
       : undefined;
 
+  const media: MediaAsset[] =
+    verifiedMedia !== undefined
+      ? [...verifiedMedia]
+      : item.mediaUrls.slice(0, 1).map((url) => ({
+          url,
+          caption: isEn
+            ? `Source visual via ${item.sourcePlatform}`
+            : `${item.sourcePlatform} 原文配图`,
+        }));
+
   return {
     itemUid: item.uid,
     eyebrow: override?.eyebrow ?? item.sourcePlatform,
@@ -302,12 +314,7 @@ function buildArticleFromItem(
     tags: item.tags.slice(0, 4),
     evidenceLevel: item.evidenceLevel,
     sources,
-    media: item.mediaUrls.slice(0, 1).map((url) => ({
-      url,
-      caption: isEn
-        ? `Source visual via ${item.sourcePlatform}`
-        : `${item.sourcePlatform} 原文配图`,
-    })),
+    media,
     spotKind,
     isEnglishTitle: isEn || isMostlyEnglish(title),
   };
@@ -375,6 +382,7 @@ export interface CurateEditionInput {
   personaManager: PersonaManager;
   llmClient: UnifiedLlmClient | null;
   budget: ExploreBudgetLimiter;
+  verifiedMediaByUid?: ReadonlyMap<string, MediaAsset[]>;
   onLlmFallback?: (reason: string) => void;
   onReviewStage?: (report?: EditionAuditReport) => void;
 }
@@ -462,33 +470,75 @@ export function resolveCuratedFormat(
   return { issueType: 'newspaper', themeId: 'classic_newspaper' };
 }
 
-function assignSlotRoles(count: number, issueType: 'newspaper' | 'magazine'): EditorialSlotRole[] {
-  const roles: EditorialSlotRole[] = [];
-  if (count <= 1) {
-    return ['lead'];
-  }
-  const briefCount =
-    issueType === 'newspaper'
-      ? count === 2
-        ? 1
-        : count === 3
-          ? 1
-          : Math.min(3, Math.max(1, count - 2))
-      : 0;
-  const hasTreasure = issueType === 'newspaper' && count >= 5;
+function isSubstantiveSource(item: ScoredContentItem): boolean {
+  return (
+    item.evidenceLevel === 'full_content' ||
+    (item.evidenceLevel === 'snippet' && computeContentRichnessUnits(item.rawText ?? '') >= 360)
+  );
+}
 
-  for (let idx = 0; idx < count; idx += 1) {
-    if (idx === 0) {
-      roles.push('lead');
-    } else if (issueType === 'newspaper' && idx <= briefCount) {
-      roles.push('brief');
-    } else if (hasTreasure && idx === count - 1) {
-      roles.push('treasure');
-    } else {
-      roles.push('feature');
+/**
+ * Tiering rule: promotes substantive full_content candidates into lead/feature roles while
+ * cleanly demoting thin metadata_only stubs to brief roles so hollow cards never dilute the issue.
+ */
+function assignSlotRolesForCandidates(
+  items: readonly ScoredContentItem[],
+  issueType: 'newspaper' | 'magazine',
+): EditorialSlotRole[] {
+  const count = items.length;
+  if (count <= 1) return ['lead'];
+
+  const hasAnyRich = items.some((it) => isSubstantiveSource(it));
+  const roles: EditorialSlotRole[] = new Array<EditorialSlotRole>(count).fill('feature');
+  roles[0] = 'lead';
+
+  if (issueType === 'newspaper') {
+    const targetBriefs = count <= 3 ? 1 : Math.min(3, Math.max(1, count - 2));
+    let briefAssigned = 0;
+
+    // Assign thin metadata_only items as briefs first
+    for (let i = 1; i < count; i += 1) {
+      if (items[i]!.evidenceLevel === 'metadata_only') {
+        roles[i] = 'brief';
+        briefAssigned += 1;
+      }
+    }
+    // Top up remaining brief slots from the earliest non-lead entries if needed
+    for (let i = 1; i < count && briefAssigned < targetBriefs; i += 1) {
+      if (roles[i] !== 'brief') {
+        roles[i] = 'brief';
+        briefAssigned += 1;
+      }
+    }
+    // Last feature slot becomes treasure when issue has >= 5 stories
+    if (count >= 5) {
+      for (let i = count - 1; i >= 1; i -= 1) {
+        if (roles[i] === 'feature') {
+          roles[i] = 'treasure';
+          break;
+        }
+      }
+    }
+    return roles;
+  }
+
+  // Magazine: keep substantive items as feature; demote metadata_only stubs to brief (compact index)
+  if (hasAnyRich) {
+    for (let i = 1; i < count; i += 1) {
+      if (items[i]!.evidenceLevel === 'metadata_only') {
+        roles[i] = 'brief';
+      }
     }
   }
   return roles;
+}
+
+function prioritizeSubstantiveLead(items: readonly ScoredContentItem[]): ScoredContentItem[] {
+  if (items.length <= 1) return [...items];
+  const rich = items.filter((it) => isSubstantiveSource(it));
+  const medium = items.filter((it) => !isSubstantiveSource(it) && it.evidenceLevel !== 'metadata_only');
+  const thin = items.filter((it) => it.evidenceLevel === 'metadata_only');
+  return [...rich, ...medium, ...thin];
 }
 
 /**
@@ -511,18 +561,21 @@ export async function curateEditionPlan(input: CurateEditionInput): Promise<Edit
   const targetCount = Math.max(1, Math.min(20, taskSpec.maxItems ?? 7));
   const wildcard = isWildcardTopics(taskSpec.topics);
 
+  // Prioritize substantive full-text sources before metadata_only stubs
+  const orderedCandidates = prioritizeSubstantiveLead(candidates);
+
   // Give the LLM enrichment pass a slightly wider pool when available so off-topic items can be dropped
-  const candidateSlice = candidates.slice(
+  const candidateSlice = orderedCandidates.slice(
     0,
     llmClient?.isConfigured()
-      ? Math.min(candidates.length, Math.max(targetCount + 3, targetCount))
+      ? Math.min(orderedCandidates.length, Math.max(targetCount + 3, targetCount))
       : targetCount,
   );
   const { issueType: resolvedIssueType, themeId } = resolveCuratedFormat(
     taskSpec,
     candidateSlice.slice(0, targetCount),
   );
-  const initialRoles = assignSlotRoles(candidateSlice.length, resolvedIssueType);
+  const initialRoles = assignSlotRolesForCandidates(candidateSlice, resolvedIssueType);
   const spotKind = inferSpotKind(taskSpec.topics);
 
   const publicationLabel =
@@ -562,6 +615,9 @@ export async function curateEditionPlan(input: CurateEditionInput): Promise<Edit
         return meta.isOnTopic && meta.relevanceScore >= 40;
       })
       .sort((a, b) => {
+        const richA = isSubstantiveSource(a) ? 1 : 0;
+        const richB = isSubstantiveSource(b) ? 1 : 0;
+        if (richA !== richB) return richB - richA;
         const scoreA = enrichment.enrichedByUid.get(a.uid)?.relevanceScore ?? a.qualityScore;
         const scoreB = enrichment.enrichedByUid.get(b.uid)?.relevanceScore ?? b.qualityScore;
         return scoreB - scoreA;
@@ -570,46 +626,38 @@ export async function curateEditionPlan(input: CurateEditionInput): Promise<Edit
       selected = onTopic;
     }
   }
-  selected = selected.slice(0, targetCount);
+  selected = prioritizeSubstantiveLead(selected.slice(0, targetCount));
 
-  const finalRoles = assignSlotRoles(selected.length, resolvedIssueType);
-  const builtArticles = selected.map((item, idx) =>
-    buildArticleFromItem(
+  const finalRoles = assignSlotRolesForCandidates(selected, resolvedIssueType);
+  const builtEntries = selected.map((item, idx) => ({
+    role: finalRoles[idx] ?? 'feature',
+    article: buildArticleFromItem(
       item,
       finalRoles[idx] ?? 'feature',
       language,
       persona,
       enrichment.enrichedByUid.get(item.uid),
       idx === 0 ? spotKind : undefined,
+      input.verifiedMediaByUid?.get(item.uid),
     ),
-  );
+  }));
 
-  const leadArticle = builtArticles[0]!;
-  const rest = builtArticles.slice(1);
-  let briefItems: EditionArticle[] = [];
-  let featureArticles: EditionArticle[] = [];
+  const leadArticle = builtEntries[0]!.article;
+  const briefItems: EditionArticle[] = [];
+  const featureArticles: EditionArticle[] = [];
   let treasurePick: EditionArticle | undefined;
 
-  if (resolvedIssueType === 'newspaper') {
-    if (builtArticles.length === 1) {
-      briefItems = [];
-      featureArticles = [];
+  for (let idx = 1; idx < builtEntries.length; idx += 1) {
+    const entry = builtEntries[idx]!;
+    if (entry.role === 'brief' && briefItems.length < 6) {
+      briefItems.push(entry.article);
+    } else if (entry.role === 'treasure' && !treasurePick) {
+      treasurePick = entry.article;
     } else {
-      const briefCount =
-        builtArticles.length <= 3 ? 1 : Math.min(3, Math.max(1, builtArticles.length - 2));
-      briefItems = rest.slice(0, briefCount);
-      const afterBrief = rest.slice(briefCount);
-      if (builtArticles.length >= 5 && afterBrief.length >= 2) {
-        treasurePick = afterBrief[afterBrief.length - 1];
-        featureArticles = afterBrief.slice(0, -1);
-      } else {
-        featureArticles = afterBrief;
-      }
+      featureArticles.push(entry.article);
     }
-  } else {
-    // Magazine & Anime Zine keep ALL remaining items in featureArticles for unlimited multi-page extension
-    featureArticles = rest;
   }
+  const builtArticles = builtEntries.map((e) => e.article);
 
   const today = new Date().toISOString().slice(0, 10);
   const conciseTopic = formatConciseTopicLabel(taskSpec.topicSummary, isEn ? 48 : 26);

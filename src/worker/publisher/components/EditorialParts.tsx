@@ -1,20 +1,17 @@
-import { Children, type ReactNode } from 'react';
+import { Children, type CSSProperties, type ReactNode } from 'react';
 import {
   collectAllEditionArticles,
   resolveMediaSlot,
   type EditionArticle,
   type EditionPlan,
-  type EditorialBlock,
   type MediaAsset,
 } from '@shared/edition';
 import { buildFeedbackProtocolUrl } from '@shared/protocol';
 import type { EditorialAssetBundle } from '../assetInliner';
-import { paginateEditorialBlocks } from '../pagination';
 
 /**
  * Determines whether an article is a short/metadata-only brief without imagery
- * so themes pack it tightly into a dense 2-column wire strip (6-8 items/page) instead of
- * stretching a short stub into a lonely oversized card.
+ * so themes pack it tightly into a dense 2-column wire strip instead of stretching a short stub.
  */
 export function isCompactBriefArticle(article: EditionArticle): boolean {
   if (article.layoutVariant === 'compact' || article.layoutVariant === 'digest') return true;
@@ -22,7 +19,25 @@ export function isCompactBriefArticle(article: EditionArticle): boolean {
   const hasMedia = resolveMediaSlot(article.media) !== 'none';
   if (hasMedia) return false;
   const totalTextLen = article.paragraphs.reduce((acc, p) => acc + p.trim().length, 0);
-  return article.evidenceLevel === 'metadata_only' || totalTextLen < 200;
+  return article.evidenceLevel === 'metadata_only' || totalTextLen < 190;
+}
+
+/**
+ * Computes a gentle, natural aspect-ratio style for a media frame so 4:3, 3:4, 1:1, 16:10, and 16:9
+ * photos render true to their composition without forced cropping.
+ */
+export function computeNaturalFrameStyle(
+  asset: MediaAsset | undefined,
+  fallbackRatio: number,
+  minRatio = 0.62,
+  maxRatio = 2.15,
+): CSSProperties {
+  if (!asset || !asset.width || !asset.height) {
+    return { aspectRatio: String(fallbackRatio) };
+  }
+  const natural = asset.width / asset.height;
+  const clamped = Math.max(minRatio, Math.min(maxRatio, natural));
+  return { aspectRatio: clamped.toFixed(3) };
 }
 
 export interface FeedbackStampsProps {
@@ -158,24 +173,27 @@ export interface AdaptiveMediaBlockProps {
   styleMode: 'newspaper' | 'zine';
   accentClass?: string;
   figIndex?: number;
+  slotContext?: 'hero' | 'card';
   children?: ReactNode;
 }
 
 /**
- * Renders external web imagery using the 5-slot aspect-ratio routing specification:
- *   landscape (16:9), portrait (3:4 side split), square (1:1 side split), gallery_2 (2-up), or none.
+ * Renders external web imagery respecting its natural aspect ratio (with gentle extreme clamping)
+ * and slot-aware height caps so images are never stretched blurry or destructively sliced.
  */
 export function AdaptiveMediaBlock({
   media,
   styleMode,
   accentClass = '',
   figIndex = 1,
+  slotContext = 'card',
   children,
 }: AdaptiveMediaBlockProps) {
   const slot = resolveMediaSlot(media);
   const first = media[0];
   const second = media[1];
   const themeClass = styleMode === 'newspaper' ? 'news-media' : `zine-media ${accentClass}`.trim();
+  const contextClass = slotContext === 'hero' ? 'media-ctx-hero' : 'media-ctx-card';
   const figTag = first?.figTag ?? `FIG.${String(figIndex).padStart(2, '0')}`;
 
   if (slot === 'none' || !first) {
@@ -185,9 +203,10 @@ export function AdaptiveMediaBlock({
   const hasChildren = Children.toArray(children).some((child) => child !== '');
 
   if (slot === 'portrait') {
+    const frameStyle = computeNaturalFrameStyle(first, 0.75, 0.62, 0.9);
     const figure = (
-      <figure className={`media-figure media-portrait ${themeClass}`}>
-        <div className="media-frame">
+      <figure className={`media-figure media-portrait ${contextClass} ${themeClass}`}>
+        <div className="media-frame" style={frameStyle}>
           <img src={first.url} alt={first.caption ?? ''} />
         </div>
         {!hasChildren && first.caption && (
@@ -212,9 +231,10 @@ export function AdaptiveMediaBlock({
   }
 
   if (slot === 'square') {
+    const frameStyle = computeNaturalFrameStyle(first, 1.0, 0.85, 1.35);
     const figure = (
-      <figure className={`media-figure media-square ${themeClass}`}>
-        <div className="media-frame">
+      <figure className={`media-figure media-square ${contextClass} ${themeClass}`}>
+        <div className="media-frame" style={frameStyle}>
           <img src={first.url} alt={first.caption ?? ''} />
         </div>
         {!hasChildren && first.caption && (
@@ -241,7 +261,10 @@ export function AdaptiveMediaBlock({
   if (slot === 'gallery_2' && second) {
     return (
       <>
-        <figure className={`media-figure ${themeClass}`} style={{ marginBottom: '7px' }}>
+        <figure
+          className={`media-figure ${contextClass} ${themeClass}`}
+          style={{ marginBottom: '7px' }}
+        >
           <div className="media-gallery-2">
             <div className="media-frame">
               <img src={first.url} alt={first.caption ?? ''} />
@@ -263,11 +286,12 @@ export function AdaptiveMediaBlock({
     );
   }
 
-  // Default: 16:9 landscape editorial plate
+  // Landscape editorial plate preserving natural aspect ratio (4:3, 3:2, 16:10, 16:9, up to 2.15:1)
+  const frameStyle = computeNaturalFrameStyle(first, 16 / 9, 1.25, 2.15);
   return (
     <>
-      <figure className={`media-figure media-landscape ${themeClass}`}>
-        <div className="media-frame">
+      <figure className={`media-figure media-landscape ${contextClass} ${themeClass}`}>
+        <div className="media-frame" style={frameStyle}>
           <img src={first.url} alt={first.caption ?? ''} />
         </div>
         {first.caption && (
@@ -283,57 +307,6 @@ export function AdaptiveMediaBlock({
   );
 }
 
-/**
- * Prepares modular inner-page blocks excluding articles already shown on the front/lead page,
- * ensuring every remaining article appears exactly once even if a block omitted one.
- */
-export function prepareModularInnerPages(
-  plan: EditionPlan,
-  alreadyDisplayedUids: ReadonlySet<string>,
-  maxPageWeight = 930,
-): {
-  articleByUid: Map<string, EditionArticle>;
-  pages: EditorialBlock[][];
-} {
-  const allArticles = collectAllEditionArticles(plan);
-  const articleByUid = new Map(allArticles.map((a) => [a.itemUid, a]));
-  const rawBlocks = plan.blocks ?? [];
-  const referenced = new Set<string>(alreadyDisplayedUids);
-  const innerBlocks: EditorialBlock[] = [];
-
-  for (const block of rawBlocks) {
-    if (block.kind === 'hero_lead') continue;
-
-    if (block.kind === 'quote_callout' || block.kind === 'frog_column') {
-      innerBlocks.push(block);
-      continue;
-    }
-
-    const keptUids = block.articleUids.filter(
-      (uid) => articleByUid.has(uid) && !referenced.has(uid),
-    );
-    if (keptUids.length === 0) continue;
-    for (const uid of keptUids) referenced.add(uid);
-    innerBlocks.push({ ...block, articleUids: keptUids });
-  }
-
-  // Catch any unreferenced articles so no curated story is ever silently dropped
-  const leftovers = allArticles.filter((a) => !referenced.has(a.itemUid));
-  if (leftovers.length > 0) {
-    innerBlocks.push({
-      id: 'auto_more_stories',
-      kind: 'feature_spread',
-      heading: plan.language === 'en' ? 'MORE SELECTED STORIES' : '更多精选选读',
-      kicker: plan.language === 'en' ? 'CURATED' : '选读',
-      articleUids: leftovers.map((a) => a.itemUid),
-      columns: leftovers.length > 1 ? 2 : 1,
-    });
-  }
-
-  const pages = paginateEditorialBlocks(innerBlocks, articleByUid, maxPageWeight);
-  return { articleByUid, pages };
-}
-
 export interface TailPageClosingBandProps {
   plan: EditionPlan;
   assets: EditorialAssetBundle;
@@ -343,7 +316,7 @@ export interface TailPageClosingBandProps {
 
 /**
  * Renders a tasteful closing colophon + issue source index on the final A4 sheet whenever
- * the trailing page has less than ~55% vertical fill, eliminating awkward bottom whitespace.
+ * Chromium measures the trailing page as under-filled (< 60%), eliminating awkward bottom whitespace.
  */
 export function TailPageClosingBand({
   plan,
@@ -352,7 +325,7 @@ export function TailPageClosingBand({
   postmarkUri,
 }: TailPageClosingBandProps) {
   const isEn = plan.language === 'en';
-  const allArticles = collectAllEditionArticles(plan).slice(0, 6);
+  const allArticles = collectAllEditionArticles(plan).slice(0, 8);
   const spotSrc = assets.spots[plan.leadArticle.spotKind ?? 'book'] || assets.frogAvatarHappy;
 
   return (
@@ -397,292 +370,6 @@ export function TailPageClosingBand({
             </span>
             <span className="tail-closing-row-src">{art.sources[0]?.platform ?? art.eyebrow}</span>
           </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export interface ModularBlockRendererProps {
-  block: EditorialBlock;
-  plan: EditionPlan;
-  articleByUid: ReadonlyMap<string, EditionArticle>;
-  assets: EditorialAssetBundle;
-  themeStyle: 'newspaper' | 'zine' | 'manga';
-  figStartIndex?: number;
-}
-
-export function ModularBlockRenderer({
-  block,
-  plan,
-  articleByUid,
-  assets,
-  themeStyle,
-  figStartIndex = 2,
-}: ModularBlockRendererProps) {
-  const isEn = plan.language === 'en';
-  const sourceVariant: SourceFooterProps['variant'] =
-    themeStyle === 'manga' ? 'manga' : themeStyle === 'zine' ? 'zine' : 'newspaper';
-  const mediaMode: 'newspaper' | 'zine' = themeStyle === 'newspaper' ? 'newspaper' : 'zine';
-  const accentClass = block.accent ? `mod-accent-${block.accent}` : '';
-
-  const articles = block.articleUids
-    .map((uid) => articleByUid.get(uid))
-    .filter((a): a is EditionArticle => Boolean(a));
-
-  const spotSrc = block.spotKind ? assets.spots[block.spotKind] : undefined;
-
-  if (block.kind === 'quote_callout') {
-    return (
-      <div className={`mod-block mod-theme-${themeStyle} ${accentClass}`}>
-        {block.heading && (
-          <div className="mod-block-head">
-            <div className="mod-block-head-left">
-              {block.kicker && <span className="mod-block-kicker">{block.kicker}</span>}
-              <h3 className="mod-block-heading">{block.heading}</h3>
-            </div>
-          </div>
-        )}
-        <div className="mod-quote-box">
-          {spotSrc && <img className="mod-spot-img" src={spotSrc} alt="Spot Illustration" />}
-          <div>
-            {block.quoteText && <p className="mod-quote-text">“{block.quoteText}”</p>}
-            {block.quoteAttribution && (
-              <div className="mod-quote-attr">— {block.quoteAttribution}</div>
-            )}
-            {block.frogComment && (
-              <p className="mod-quote-comment">
-                <strong>{isEn ? 'Frog Desk · ' : '青蛙批注 · '}</strong>
-                {block.frogComment}
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (block.kind === 'frog_column') {
-    return (
-      <div className={`mod-block mod-theme-${themeStyle} ${accentClass}`}>
-        <div className="mod-frog-column">
-          <img className="mod-spot-img" src={spotSrc || assets.frogAvatarHappy} alt="Frog Editor" />
-          <div>
-            <h4 className="mod-frog-col-title">
-              {block.heading ?? (isEn ? 'FROG EDITOR COLUMN' : '青蛙编辑部随笔')} ·{' '}
-              {plan.personaName}
-            </h4>
-            <p className="mod-frog-col-text">{block.frogComment ?? block.transitionNote ?? ''}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (block.kind === 'comparison_panel') {
-    return (
-      <div className={`mod-block mod-theme-${themeStyle} ${accentClass}`}>
-        <div className="mod-compare-wrap">
-          <div className="mod-block-head">
-            <div className="mod-block-head-left">
-              <span className="mod-block-kicker">
-                {block.kicker ?? (isEn ? 'SYNTHESIS' : '多源横评')}
-              </span>
-              <h3 className="mod-block-heading">
-                {block.heading ?? (isEn ? 'Side-by-Side Comparison' : '专题纵览与对比')}
-              </h3>
-            </div>
-          </div>
-          {block.transitionNote && <p className="mod-block-transition">{block.transitionNote}</p>}
-          <div
-            className="mod-compare-grid"
-            style={articles.length <= 1 ? { gridTemplateColumns: '1fr' } : undefined}
-          >
-            {articles.map((article, idx) => (
-              <article key={article.itemUid} className="mod-compare-col">
-                <span className="mod-compare-badge">
-                  {String(idx + 1).padStart(2, '0')} · {article.eyebrow}
-                </span>
-                <h4 className="mod-card-title">{article.title}</h4>
-                <AdaptiveMediaBlock
-                  media={article.media}
-                  styleMode={mediaMode}
-                  figIndex={figStartIndex + idx}
-                >
-                  <div className="mod-card-body">
-                    {article.paragraphs.map((p, pIdx) => (
-                      <p key={pIdx}>{p}</p>
-                    ))}
-                  </div>
-                </AdaptiveMediaBlock>
-                {article.highlights && article.highlights.length > 0 && (
-                  <ul className="mod-highlights">
-                    {article.highlights.map((h, hIdx) => (
-                      <li key={hIdx}>{h}</li>
-                    ))}
-                  </ul>
-                )}
-                {article.frogTake && (
-                  <div className="mod-frog-take">
-                    <strong>{isEn ? 'Frog Take · ' : '青蛙短评 · '}</strong>
-                    <span>{article.frogTake}</span>
-                  </div>
-                )}
-                <SourceFooter
-                  editionId={plan.editionId}
-                  article={article}
-                  assets={assets}
-                  variant={sourceVariant}
-                  language={plan.language}
-                />
-              </article>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (block.kind === 'brief_wire') {
-    return (
-      <div className={`mod-block mod-theme-${themeStyle} ${accentClass}`}>
-        <div className="mod-block-head">
-          <div className="mod-block-head-left">
-            <span className="mod-block-kicker">{block.kicker ?? (isEn ? 'WIRE' : '电讯速览')}</span>
-            <h3 className="mod-block-heading">
-              {block.heading ?? (isEn ? 'Quick Dispatches' : '简讯速览')}
-            </h3>
-          </div>
-          <span className="mod-block-kicker">
-            {articles.length} {isEn ? 'ITEMS' : '则'}
-          </span>
-        </div>
-        {block.transitionNote && <p className="mod-block-transition">{block.transitionNote}</p>}
-        <div
-          className="mod-wire-grid"
-          style={articles.length <= 1 ? { gridTemplateColumns: '1fr' } : undefined}
-        >
-          {articles.map((article) => (
-            <article key={article.itemUid} className="mod-wire-card">
-              <div className="mod-card-eyebrow">{article.eyebrow}</div>
-              <h4>{article.title}</h4>
-              {article.paragraphs.slice(0, 2).map((p, pIdx) => (
-                <p key={pIdx}>{p}</p>
-              ))}
-              {article.frogTake && (
-                <div className="mod-frog-take">
-                  <strong>{isEn ? 'Frog · ' : '蛙评 · '}</strong>
-                  <span>{article.frogTake}</span>
-                </div>
-              )}
-              <SourceFooter
-                editionId={plan.editionId}
-                article={article}
-                assets={assets}
-                variant={sourceVariant === 'newspaper' ? 'newspaper-compact' : sourceVariant}
-                language={plan.language}
-              />
-            </article>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (block.kind === 'treasure_corner') {
-    const treasure = articles[0];
-    if (!treasure) return null;
-    const tSpot = assets.spots[block.spotKind ?? treasure.spotKind ?? 'treasure'];
-    return (
-      <div className={`mod-block mod-theme-${themeStyle} ${accentClass}`}>
-        <div className="mod-treasure-card">
-          {tSpot && <img className="mod-spot-img" src={tSpot} alt="Treasure Pick" />}
-          <div style={{ flex: 1 }}>
-            <div className="mod-card-eyebrow">
-              {block.heading ?? (isEn ? 'TREASURE CORNER' : '青蛙拾遗角')} · {treasure.eyebrow}
-            </div>
-            <h4 className="mod-card-title">{treasure.title}</h4>
-            <div className="mod-card-body">
-              {treasure.paragraphs.map((p, pIdx) => (
-                <p key={pIdx}>{p}</p>
-              ))}
-            </div>
-            {treasure.frogTake && (
-              <div className="mod-frog-take">
-                <strong>{isEn ? 'Why Picked · ' : '私藏理由 · '}</strong>
-                <span>{treasure.frogTake}</span>
-              </div>
-            )}
-            <SourceFooter
-              editionId={plan.editionId}
-              article={treasure}
-              assets={assets}
-              variant={sourceVariant}
-              language={plan.language}
-            />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Default: feature_spread (1-column spotlight or 2-column magazine/broadsheet spread)
-  const useTwoCols = block.columns === 2 || (block.columns === undefined && articles.length >= 2);
-  return (
-    <div className={`mod-block mod-theme-${themeStyle} ${accentClass}`}>
-      {block.heading && (
-        <div className="mod-block-head">
-          <div className="mod-block-head-left">
-            {block.kicker && <span className="mod-block-kicker">{block.kicker}</span>}
-            <h3 className="mod-block-heading">{block.heading}</h3>
-          </div>
-        </div>
-      )}
-      {block.transitionNote && <p className="mod-block-transition">{block.transitionNote}</p>}
-      <div className={useTwoCols ? 'mod-grid-2' : 'mod-grid-1'}>
-        {articles.map((article, idx) => (
-          <article
-            key={article.itemUid}
-            className={`mod-card ${article.layoutVariant === 'spotlight' || !useTwoCols ? 'is-spotlight' : ''}`}
-          >
-            <div className="mod-card-eyebrow">{article.eyebrow}</div>
-            <h3 className="mod-card-title">{article.title}</h3>
-            {article.deck && <p className="mod-card-deck">{article.deck}</p>}
-            <AdaptiveMediaBlock
-              media={article.media}
-              styleMode={mediaMode}
-              figIndex={figStartIndex + idx}
-            >
-              <div className="mod-card-body">
-                {article.paragraphs.map((p, pIdx) => (
-                  <p key={pIdx}>{p}</p>
-                ))}
-              </div>
-            </AdaptiveMediaBlock>
-            {article.highlights && article.highlights.length > 0 && (
-              <ul className="mod-highlights">
-                {article.highlights.map((h, hIdx) => (
-                  <li key={hIdx}>{h}</li>
-                ))}
-              </ul>
-            )}
-            {article.pullQuote && (
-              <blockquote className="pull-quote">{article.pullQuote}</blockquote>
-            )}
-            {article.frogTake && (
-              <div className="mod-frog-take">
-                <strong>{isEn ? 'FROG DESK · ' : '青蛙短评 · '}</strong>
-                <span>{article.frogTake}</span>
-              </div>
-            )}
-            <SourceFooter
-              editionId={plan.editionId}
-              article={article}
-              assets={assets}
-              variant={sourceVariant}
-              language={plan.language}
-            />
-          </article>
         ))}
       </div>
     </div>

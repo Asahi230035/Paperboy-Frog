@@ -554,10 +554,20 @@ body {
 }
 .manga-split-sq {
   display: grid;
-  grid-template-columns: 70px 1fr;
-  gap: 10px;
+  grid-template-columns: minmax(112px, 34%) 1fr;
+  gap: 13px;
   align-items: start;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
+}
+
+/* Flow Container Rhythm Reset */
+.flow-sheet-body .hero-manga-panel,
+.flow-sheet-body .mid-panels,
+.flow-sheet-body .extra-manga-grid {
+  margin-bottom: 0;
+}
+.flow-sheet-body .manga-wire-strip {
+  margin-top: 0;
 }
 
 /* Extra Grid + Compact Wire Strip */
@@ -588,7 +598,7 @@ body {
   margin-bottom: 0;
 }
 
-/* Overflow Safety & Compaction */
+/* Overflow Safety & Readable 2-Tier Compaction */
 .hero-manga-panel h2, .mid-card h3, .hero-manga-panel p, .mid-card p {
   overflow-wrap: break-word;
   word-break: break-word;
@@ -597,8 +607,8 @@ body {
 .sheet[data-density="compact"] .manga-logo { font-size: 52pt; }
 .sheet[data-density="compact"] .cover-main-hl { font-size: 17.5pt; -webkit-line-clamp: 2; }
 .sheet[data-density="compact"].spread-sheet { padding: 9mm 10.5mm 8.5mm 10.5mm; }
-.sheet[data-density="compact"] .hero-manga-panel { padding: 9px 11px; margin-bottom: 9px; }
-.sheet[data-density="compact"] .mid-panels { gap: 9px; margin-bottom: 9px; }
+.sheet[data-density="compact"] .hero-manga-panel { padding: 9px 11px; }
+.sheet[data-density="compact"] .mid-panels { gap: 9px; }
 .sheet[data-density="compact"] .mid-card { padding: 9px 11px; }
 .sheet[data-density="compact"] .hero-manga-panel p,
 .sheet[data-density="compact"] .mid-card p { font-size: 7.9pt; line-height: 1.48; margin-bottom: 5px; }
@@ -607,36 +617,9 @@ body {
 .sheet[data-density="tight"] .cover-main-hl { font-size: 15.5pt; -webkit-line-clamp: 2; }
 .sheet[data-density="tight"] .cover-note-bubble { padding: 7px 9px; }
 .sheet[data-density="tight"].spread-sheet { padding: 8mm 9.5mm 7.5mm 9.5mm; }
-.sheet[data-density="tight"] .hero-manga-panel { padding: 8px 10px; margin-bottom: 7px; }
+.sheet[data-density="tight"] .hero-manga-panel { padding: 8px 10px; }
 .sheet[data-density="tight"] .hero-manga-panel h2 { font-size: 13.5pt; }
 .sheet[data-density="tight"] .mid-card h3 { font-size: 10.6pt; }
 .sheet[data-density="tight"] .hero-manga-panel p,
 .sheet[data-density="tight"] .mid-card p { font-size: 7.5pt; line-height: 1.42; margin-bottom: 4px; }
 .sheet[data-density="tight"] .extra-manga-grid { gap: 8px; }
-.sheet[data-density="ultra"].cover-sheet .cover-layer { padding: 6.5mm 8mm; }
-.sheet[data-density="ultra"] .manga-logo { font-size: 38pt; }
-.sheet[data-density="ultra"] .cover-main-hl { font-size: 14pt; -webkit-line-clamp: 2; }
-.sheet[data-density="ultra"] .cover-vert-callout { display: none; }
-.sheet[data-density="ultra"].spread-sheet { padding: 7mm 8.5mm 6.5mm 8.5mm; }
-.sheet[data-density="ultra"] .hero-manga-panel { padding: 7px 9px; margin-bottom: 6px; }
-.sheet[data-density="ultra"] .hero-manga-panel h2 { font-size: 12.4pt; }
-.sheet[data-density="ultra"] .mid-card { padding: 7px 9px; }
-.sheet[data-density="ultra"] .mid-card h3 { font-size: 9.8pt; }
-.sheet[data-density="ultra"] .hero-manga-panel p,
-.sheet[data-density="ultra"] .mid-card p { font-size: 7.1pt; line-height: 1.36; margin-bottom: 3.5px; }
-.sheet[data-density="ultra"] .comic-speech { font-size: 7.2pt; padding: 4px 7px; }
-.sheet[data-density="ultra"] .mid-panels,
-.sheet[data-density="ultra"] .extra-manga-grid { gap: 7px; margin-bottom: 7px; }
-.sheet[data-density="micro"].cover-sheet .cover-layer { padding: 5.5mm 7mm; }
-.sheet[data-density="micro"] .manga-logo { font-size: 32pt; }
-.sheet[data-density="micro"] .cover-bullet-row { display: none; }
-.sheet[data-density="micro"].spread-sheet { padding: 6mm 7.5mm 5.5mm 7.5mm; }
-.sheet[data-density="micro"] .hero-manga-panel { padding: 5px 7px; margin-bottom: 5px; }
-.sheet[data-density="micro"] .hero-manga-panel h2 { font-size: 11.4pt; }
-.sheet[data-density="micro"] .mid-card { padding: 5.5px 7px; }
-.sheet[data-density="micro"] .mid-card h3 { font-size: 9.2pt; }
-.sheet[data-density="micro"] .hero-manga-panel p,
-.sheet[data-density="micro"] .mid-card p { font-size: 6.7pt; line-height: 1.3; margin-bottom: 2.5px; }
-.sheet[data-density="micro"] .media-landscape .media-frame { max-height: 110px; }
-.sheet[data-density="micro"] .media-portrait .media-frame { max-height: 135px; }
-.sheet[data-density="micro"] .comic-speech { font-size: 6.8pt; padding: 3px 6px; }

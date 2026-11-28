@@ -8,6 +8,7 @@ import {
   createSampleZinePlan,
   renderEditionHtml,
 } from '../src/worker/publisher';
+import { DOM_PAGINATOR_AND_QA_SCRIPT } from '../src/shared/domPaginatorScript';
 
 /**
  * Development visual-regression script:
@@ -42,26 +43,29 @@ function main(): void {
   writeFileSync(
     jobsPath,
     JSON.stringify(
-      [
-        {
-          id: 'classic_newspaper',
-          htmlPath: newsHtmlPath,
-          outputDir: showcaseDir,
-          fileName: 'THE_FROG_POST_No.012_sample.pdf',
-        },
-        {
-          id: 'frog_zine',
-          htmlPath: zineHtmlPath,
-          outputDir: showcaseDir,
-          fileName: 'FROG_ZINE_No.012_sample.pdf',
-        },
-        {
-          id: 'anime_zine',
-          htmlPath: animeZineHtmlPath,
-          outputDir: showcaseDir,
-          fileName: 'FROG_ANIME_ZINE_No.012_sample.pdf',
-        },
-      ],
+      {
+        domPaginatorScript: DOM_PAGINATOR_AND_QA_SCRIPT,
+        jobs: [
+          {
+            id: 'classic_newspaper',
+            htmlPath: newsHtmlPath,
+            outputDir: showcaseDir,
+            fileName: 'THE_FROG_POST_No.012_sample.pdf',
+          },
+          {
+            id: 'frog_zine',
+            htmlPath: zineHtmlPath,
+            outputDir: showcaseDir,
+            fileName: 'FROG_ZINE_No.012_sample.pdf',
+          },
+          {
+            id: 'anime_zine',
+            htmlPath: animeZineHtmlPath,
+            outputDir: showcaseDir,
+            fileName: 'FROG_ANIME_ZINE_No.012_sample.pdf',
+          },
+        ],
+      },
       null,
       2,
     ),

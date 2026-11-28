@@ -13,7 +13,6 @@ export interface AnimeZineAssetBundle {
 
 export interface EditorialAssetBundle {
   emblemInk: string;
-  emblemColor: string;
   feedbackUp: string;
   feedbackDown: string;
   frogHero: string;
@@ -59,10 +58,6 @@ export function loadThemeCss(assetsDir: string, themeDir: string): string {
     chunks.push(readFileSync(printBasePath, 'utf8'));
   }
   chunks.push(readFileSync(cssPath, 'utf8'));
-  const modularCssPath = join(themesRoot, '_shared', 'modular_blocks.css');
-  if (existsSync(modularCssPath)) {
-    chunks.push(readFileSync(modularCssPath, 'utf8'));
-  }
   return chunks.join('\n\n');
 }
 
@@ -70,7 +65,6 @@ export function loadEditorialAssets(assetsDir: string): EditorialAssetBundle {
   const shared = join(assetsDir, 'themes', '_shared');
   return {
     emblemInk: fileToDataUri(join(shared, 'masthead_emblem_ink.png')),
-    emblemColor: fileToDataUri(join(shared, 'masthead_emblem_color.png')),
     feedbackUp: fileToDataUri(join(shared, 'feedback_up.png')),
     feedbackDown: fileToDataUri(join(shared, 'feedback_down.png')),
     frogHero: fileToDataUri(

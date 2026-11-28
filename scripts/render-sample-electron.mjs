@@ -33,7 +33,9 @@ app.on('window-all-closed', (e) => {
 });
 
 app.whenReady().then(async () => {
-  const jobs = JSON.parse(readFileSync(jobsPath, 'utf8'));
+  const manifest = JSON.parse(readFileSync(jobsPath, 'utf8'));
+  const jobs = Array.isArray(manifest) ? manifest : manifest.jobs;
+  const domPaginatorScript = manifest.domPaginatorScript;
   const results = [];
   let allPassed = true;
 
@@ -53,44 +55,16 @@ app.whenReady().then(async () => {
       await win.loadFile(job.htmlPath);
       const domQa = await win.webContents.executeJavaScriptInIsolatedWorld(999, [
         {
-          code: `(async () => {
-        if (document.fonts && document.fonts.ready) await document.fonts.ready;
-        const imgs = Array.from(document.querySelectorAll('img'));
-        await Promise.all(imgs.map((img) => img.complete ? Promise.resolve() : new Promise((r) => {
-          img.addEventListener('load', r, { once: true });
-          img.addEventListener('error', r, { once: true });
-          setTimeout(r, 2500);
-        })));
-        let brokenImagesCount = 0;
-        for (const img of imgs) {
-          if (img.naturalWidth === 0) brokenImagesCount += 1;
-        }
-        const sheets = Array.from(document.querySelectorAll('.sheet'));
-        const overflowDetails = [];
-        for (let i = 0; i < sheets.length; i += 1) {
-          if (sheets[i].scrollWidth > sheets[i].clientWidth + 2) {
-            overflowDetails.push('sheet[' + i + '] overflow ' + sheets[i].scrollWidth + '/' + sheets[i].clientWidth);
-          }
-        }
-        const links = Array.from(document.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') || '');
-        const invalidLinks = links.filter((h) =>
-          !h.startsWith('https://') &&
-          !h.startsWith('http://') &&
-          !h.startsWith('paperboyfrog://feedback?')
-        );
-        return {
-          sheetCount: sheets.length,
-          imageCount: imgs.length,
-          brokenImagesCount,
-          horizontalOverflow: overflowDetails.length > 0,
-          overflowDetails,
-          linkCount: links.length,
-          feedbackLinkCount: links.filter((h) => h.startsWith('paperboyfrog://feedback?')).length,
-          invalidLinks,
-        };
-      })()`,
+          code: domPaginatorScript,
         },
       ]);
+
+      const invalidLinks = (domQa.hrefs || []).filter(
+        (h) =>
+          !h.startsWith('https://') &&
+          !h.startsWith('http://') &&
+          !h.startsWith('paperboyfrog://feedback?'),
+      );
 
       const pdfBuffer = await win.webContents.printToPDF({
         printBackground: true,
@@ -103,8 +77,9 @@ app.whenReady().then(async () => {
       const outputPath = atomicWrite(job.outputDir, job.fileName, pdfBuffer);
       const passed =
         !domQa.horizontalOverflow &&
+        !domQa.verticalOverflow &&
         domQa.brokenImagesCount === 0 &&
-        domQa.invalidLinks.length === 0 &&
+        invalidLinks.length === 0 &&
         pageCount === domQa.sheetCount &&
         pdfBuffer.byteLength > 1024;
 
@@ -116,7 +91,15 @@ app.whenReady().then(async () => {
         passed,
         pageCount,
         byteSize: pdfBuffer.byteLength,
-        ...domQa,
+        sheetCount: domQa.sheetCount,
+        pageFillRatios: domQa.pageFillRatios,
+        sparseSheets: domQa.sparseSheets,
+        autoCompactedSheets: domQa.autoCompactedSheets,
+        brokenImagesCount: domQa.brokenImagesCount,
+        horizontalOverflow: domQa.horizontalOverflow,
+        verticalOverflow: domQa.verticalOverflow,
+        overflowDetails: domQa.overflowDetails,
+        invalidLinks,
       });
     } finally {
       if (!win.isDestroyed()) win.destroy();

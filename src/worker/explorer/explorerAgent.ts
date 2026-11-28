@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
 import type { AppSettings, ExploreTaskCreate, MemoryItem, WorkerEvent } from '@shared/types';
-import { collectAllEditionArticles, type EditionPlan } from '@shared/edition';
+import {
+  collectAllEditionArticles,
+  type EditionPlan,
+  type MediaAsset,
+} from '@shared/edition';
 import { runEditorialBlueprintAgent, type EditorialBlueprint } from '../agent/editorialAgent';
 import {
   computeClusterKey,
@@ -13,7 +17,7 @@ import { sanitizeBangumiSummary } from '../connectors/bangumi';
 import { cleanRssSnippet } from '../connectors/rss';
 import { LlmWebSearchConnector } from '../connectors/llmWebSearch';
 import type { ConnectorRegistry } from '../connectors/registry';
-import { fetchAndExtractWebArticle } from '../connectors/webExtractor';
+import { classifyEvidenceLevel, fetchAndExtractWebArticle } from '../connectors/webExtractor';
 import type { PaperboyDb } from '../db/client';
 import { contentItems, editionItems, editions, exploreTasks, sourceStats } from '../db/schema';
 import { UnifiedLlmClient } from '../llm/client';
@@ -350,7 +354,7 @@ export class ExplorerAgent {
           );
           if (cleaned.length > (item.rawText?.length ?? 0) && cleaned.length >= 60) {
             item.rawText = cleaned;
-            item.evidenceLevel = cleaned.length >= 260 ? 'full_content' : 'snippet';
+            item.evidenceLevel = classifyEvidenceLevel(cleaned);
           }
           if (extracted.extracted.author && !item.author) {
             item.author = extracted.extracted.author;
@@ -454,6 +458,45 @@ export class ExplorerAgent {
         }
       : spec;
 
+    // Pre-curation image verification & resolution tiering: verify, downscale, and inline candidate
+    // images BEFORE writing & rendering so low-res/dead URLs are stripped upfront and slots know real dimensions.
+    const verifiedMediaByUid = new Map<string, MediaAsset[]>();
+    if (this.deps.enableWebEnrichment !== false) {
+      const mediaPool = curationPool.slice(0, Math.min(maxItems + 3, 16));
+      await Promise.allSettled(
+        mediaPool.map(async (item) => {
+          if (item.mediaUrls.length === 0) {
+            verifiedMediaByUid.set(item.uid, []);
+            return;
+          }
+          if (!budget.consumeHttpRequests(1)) {
+            verifiedMediaByUid.set(item.uid, []);
+            return;
+          }
+          const { processed } = await processImageCandidates(
+            item.mediaUrls.map((url) => ({
+              url,
+              caption:
+                targetLanguage === 'en'
+                  ? `Source visual via ${item.sourcePlatform}`
+                  : `${item.sourcePlatform} 原文配图`,
+            })),
+            { maxImages: 1, transformImage: this.deps.transformImage },
+          );
+          verifiedMediaByUid.set(
+            item.uid,
+            processed.map((p) => ({
+              url: p.url,
+              width: p.width,
+              height: p.height,
+              caption: p.caption,
+              tier: p.tier,
+            })),
+          );
+        }),
+      );
+    }
+
     const plan = await curateEditionPlan({
       editionId,
       issueNo,
@@ -464,6 +507,7 @@ export class ExplorerAgent {
       personaManager,
       llmClient,
       budget,
+      verifiedMediaByUid: this.deps.enableWebEnrichment !== false ? verifiedMediaByUid : undefined,
       onLlmFallback: (reason) => {
         const shortReason = reason.replace(/\s+/g, ' ').slice(0, 96);
         emitEvent({
@@ -492,7 +536,7 @@ export class ExplorerAgent {
               taskId,
               stage: 'curating',
               percent: 88,
-              message: '正在执行出刊前终审检查（核对主题一致性、语言风格与青蛙口吻）…',
+              message: '正在执行出刊前定向质检（核对字数深度、主题一致性与青蛙口吻）…',
             },
           });
         }
@@ -501,36 +545,6 @@ export class ExplorerAgent {
 
     if (blueprint) {
       applyBlueprintMetadataToPlan(plan, blueprint);
-    }
-
-    // Verify & inline images for ALL curated articles that carry media; explicitly strip broken/unreachable
-    // URLs BEFORE HTML pagination so dead images never inflate article weight into empty orphan pages!
-    if (this.deps.enableWebEnrichment !== false) {
-      const articles = collectAllEditionArticles(plan).slice(0, 16);
-      await Promise.allSettled(
-        articles.map(async (art) => {
-          if (art.media.length === 0) return;
-          if (!budget.consumeHttpRequests(1)) {
-            art.media = [];
-            return;
-          }
-          const { processed } = await processImageCandidates(
-            art.media.map((m) => ({ url: m.url, caption: m.caption })),
-            { maxImages: 1, transformImage: this.deps.transformImage },
-          );
-          if (processed.length > 0) {
-            art.media = processed.map((p) => ({
-              url: p.url,
-              width: p.width,
-              height: p.height,
-              caption: p.caption ?? art.media[0]?.caption,
-            }));
-          } else {
-            // Strip unreachable / tiny / SSL-failed external URLs so layout doesn't reserve phantom image space
-            art.media = [];
-          }
-        }),
-      );
     }
 
     return plan;
@@ -768,11 +782,10 @@ function applyBlueprintToCandidates(
 }
 
 /**
- * Applies the Blueprint Agent's cover title, editor note, layout variants, and modular blocks
- * onto the curated EditionPlan while mapping slot articleIds to real primary itemUids.
+ * Applies the Research Agent's cover title, editor note, multi-source bindings, and spot hints
+ * onto the curated EditionPlan (page & block layout is handled uniformly downstream).
  */
 function applyBlueprintMetadataToPlan(plan: EditionPlan, blueprint: EditorialBlueprint): void {
-  const slotIdToUid = new Map<string, string>();
   const slotByUid = new Map<string, EditorialBlueprint['articleSlots'][number]>();
   const orderedSlots = [
     ...blueprint.articleSlots.filter((s) => s.role === 'lead'),
@@ -782,7 +795,6 @@ function applyBlueprintMetadataToPlan(plan: EditionPlan, blueprint: EditorialBlu
   for (const slot of orderedSlots) {
     const primaryUid = slot.sourceUids[0];
     if (primaryUid) {
-      slotIdToUid.set(slot.articleId, primaryUid);
       slotByUid.set(primaryUid, slot);
     }
   }
@@ -794,22 +806,11 @@ function applyBlueprintMetadataToPlan(plan: EditionPlan, blueprint: EditorialBlu
   if (blueprint.editorialRationale) plan.editorialRationale = blueprint.editorialRationale;
 
   const allArticles = collectAllEditionArticles(plan);
-  const validUids = new Set(allArticles.map((a) => a.itemUid));
   for (const art of allArticles) {
     const slot = slotByUid.get(art.itemUid);
     if (!slot) continue;
     if (slot.sourceUids.length > 1) art.sourceUids = [...slot.sourceUids];
-    if (slot.layoutVariant) art.layoutVariant = slot.layoutVariant;
     if (slot.spotKind) art.spotKind = slot.spotKind;
-  }
-
-  if (blueprint.blocks.length > 0) {
-    plan.blocks = blueprint.blocks.map((blk) => ({
-      ...blk,
-      articleUids: blk.articleUids
-        .map((id) => slotIdToUid.get(id) ?? id)
-        .filter((uid) => validUids.has(uid)),
-    }));
   }
 }
 

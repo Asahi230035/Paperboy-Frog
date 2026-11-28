@@ -1,7 +1,7 @@
 /*
- * Paperboy Frog — Shared A4 Print Base & Adaptive Media Slots
+ * Paperboy Frog — Shared A4 Print Base, Natural-Proportion Media Slots & Unified Flow Sheet
  * Loaded before every theme.css so page geometry, pixel rendering, feedback stamps,
- * and 5-slot responsive media containers stay consistent across all themes.
+ * slot-aware media caps, and DOM-measured flow containers stay consistent across all themes.
  */
 
 @page {
@@ -52,9 +52,28 @@ body {
   image-rendering: crisp-edges;
 }
 
-/* Adaptive Media Slots (16:9 landscape, 3:4 portrait, 1:1 square, 2-up gallery) */
+/* Unified Flow Sheet Body (re-packed by Chromium DOM-measured paginator) */
+.flow-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.flow-unit {
+  flex: 0 0 auto;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.tail-colophon-bank {
+  display: none !important;
+}
+
+/* Natural-Proportion Adaptive Media Slots with Slot-Aware Height Caps */
 .media-figure {
-  margin: 0;
+  margin: 0 0 7px 0;
   break-inside: avoid;
   page-break-inside: avoid;
 }
@@ -77,18 +96,25 @@ body {
 
 .media-landscape .media-frame {
   aspect-ratio: 16 / 9;
+  max-height: 184px;
+}
+
+.media-landscape.media-ctx-hero .media-frame {
+  max-height: 240px;
 }
 
 .media-portrait .media-frame {
   aspect-ratio: 3 / 4;
+  max-height: 210px;
 }
 
 .media-portrait .media-frame img {
-  object-position: center 15%;
+  object-position: center 16%;
 }
 
 .media-square .media-frame {
   aspect-ratio: 1 / 1;
+  max-height: 176px;
 }
 
 .media-gallery-2 {
@@ -99,6 +125,7 @@ body {
 
 .media-gallery-2 .media-frame {
   aspect-ratio: 16 / 10;
+  max-height: 148px;
 }
 
 .media-caption {
@@ -140,11 +167,107 @@ body {
   height: 13px;
 }
 
-/* Shared Micro-Density Media Cap */
-.sheet[data-density="micro"] .media-landscape .media-frame {
-  max-height: 112px;
+/* Tasteful Compaction Caps (only 2 readable tiers: compact & tight — never unreadable 6pt ants) */
+.sheet[data-density="compact"] .flow-sheet-body {
+  gap: 9px;
 }
 
-.sheet[data-density="micro"] .media-portrait .media-frame {
-  max-height: 135px;
+.sheet[data-density="compact"] .media-landscape .media-frame {
+  max-height: 158px;
+}
+
+.sheet[data-density="compact"] .media-landscape.media-ctx-hero .media-frame {
+  max-height: 204px;
+}
+
+.sheet[data-density="tight"] .flow-sheet-body {
+  gap: 7px;
+}
+
+.sheet[data-density="tight"] .media-landscape .media-frame {
+  max-height: 136px;
+}
+
+.sheet[data-density="tight"] .media-landscape.media-ctx-hero .media-frame {
+  max-height: 176px;
+}
+
+.sheet[data-density="tight"] .media-portrait .media-frame {
+  max-height: 170px;
+}
+
+/* Tail-page closing colophon & issue source index (mounted when trailing sheet fill < 72%) */
+.tail-closing-band {
+  margin-top: auto;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border-top: 1.5px solid rgba(25, 25, 25, 0.45);
+  border-bottom: 0.75px solid rgba(25, 25, 25, 0.25);
+  background: rgba(0, 0, 0, 0.025);
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  align-items: center;
+  break-inside: avoid;
+}
+
+.tail-closing-band.mod-theme-manga {
+  border: 1.4px solid #1b1b1b;
+  background: #faf6ea;
+}
+
+.tail-closing-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 8pt;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  margin-bottom: 4px;
+  text-transform: uppercase;
+}
+
+.tail-closing-note {
+  margin: 0;
+  font-size: 8.1pt;
+  line-height: 1.56;
+  opacity: 0.9;
+}
+
+.tail-closing-index {
+  border-left: 0.75px solid rgba(25, 25, 25, 0.2);
+  padding-left: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3.5px;
+}
+
+.tail-closing-index-title {
+  font-size: 7.2pt;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  opacity: 0.75;
+  margin-bottom: 2px;
+}
+
+.tail-closing-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 7.4pt;
+  line-height: 1.35;
+}
+
+.tail-closing-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.tail-closing-row-src {
+  flex-shrink: 0;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 6.7pt;
+  opacity: 0.72;
 }

@@ -1,17 +1,15 @@
 import { z } from 'zod';
-import {
-  ArticleLayoutVariantSchema,
-  EditorialBlockKindSchema,
-  SpotIllustrationKindSchema,
-  type EditorialBlock,
-  type SpotIllustrationKind,
-} from '@shared/edition';
+import { SpotIllustrationKindSchema } from '@shared/edition';
 import type { EditorialLanguage, ExploreTaskCreate, MemoryItem, WorkerEvent } from '@shared/types';
 import type { BaseConnector, ContentItem, ExploreQuery } from '../connectors/base';
 import { sanitizeBangumiSummary } from '../connectors/bangumi';
 import { cleanRssSnippet } from '../connectors/rss';
 import type { ConnectorRegistry } from '../connectors/registry';
-import { fetchAndExtractWebArticle } from '../connectors/webExtractor';
+import {
+  classifyEvidenceLevel,
+  computeContentRichnessUnits,
+  fetchAndExtractWebArticle,
+} from '../connectors/webExtractor';
 import type { ExploreBudgetLimiter } from '../explorer/budget';
 import { deduplicateContentItems } from '../explorer/dedup';
 import { buildFrogEditorialSystemPrompt } from '../explorer/editorialPipeline';
@@ -37,8 +35,8 @@ const ReadArticleDeepSchema = z.object({
   itemUids: z
     .array(z.string().trim().min(1))
     .min(1)
-    .max(4)
-    .describe('Candidate itemUids from search_sources to deep-read and verify full text/images'),
+    .max(6)
+    .describe('Candidate itemUids from search_sources to deep-read for full text & images'),
 });
 
 const BlueprintArticleSlotSchema = z.object({
@@ -53,7 +51,7 @@ const BlueprintArticleSlotSchema = z.object({
     .min(1)
     .max(4)
     .describe(
-      '1+ verified itemUids from search_sources (pass 2-3 UIDs to synthesize related sources into one deep story)',
+      '1+ verified itemUids from search_sources (pass 2-3 related UIDs to synthesize one deep story)',
     ),
   role: z.enum(['lead', 'feature', 'brief', 'treasure']).default('feature'),
   angle: z
@@ -62,27 +60,6 @@ const BlueprintArticleSlotSchema = z.object({
     .max(180)
     .optional()
     .describe('Editorial angle or synthesis instruction for the writer pass'),
-  layoutVariant: ArticleLayoutVariantSchema.optional(),
-  spotKind: SpotIllustrationKindSchema.optional(),
-});
-
-const BlueprintBlockSchema = z.object({
-  id: z
-    .string()
-    .trim()
-    .min(1)
-    .max(64)
-    .regex(/^[a-zA-Z0-9._-]+$/),
-  kind: EditorialBlockKindSchema,
-  heading: z.string().trim().max(90).optional(),
-  kicker: z.string().trim().max(60).optional(),
-  transitionNote: z.string().trim().max(260).optional(),
-  articleIds: z.array(z.string().trim().min(1)).max(10).default([]),
-  quoteText: z.string().trim().max(320).optional(),
-  quoteAttribution: z.string().trim().max(110).optional(),
-  frogComment: z.string().trim().max(320).optional(),
-  accent: z.enum(['crimson', 'navy', 'ochre', 'indigo', 'forest']).optional(),
-  columns: z.union([z.literal(1), z.literal(2)]).optional(),
   spotKind: SpotIllustrationKindSchema.optional(),
 });
 
@@ -94,7 +71,6 @@ const FinalizeBlueprintSchema = z.object({
   frogEditorNote: z.string().trim().min(15).max(460),
   editorialRationale: z.string().trim().max(360).optional(),
   articleSlots: z.array(BlueprintArticleSlotSchema).min(1).max(20),
-  blocks: z.array(BlueprintBlockSchema).max(16).default([]),
 });
 
 export type BlueprintArticleSlot = z.infer<typeof BlueprintArticleSlotSchema>;
@@ -107,7 +83,6 @@ export interface EditorialBlueprint {
   frogEditorNote: string;
   editorialRationale?: string;
   articleSlots: BlueprintArticleSlot[];
-  blocks: EditorialBlock[];
 }
 
 export interface EditorialAgentInput {
@@ -254,11 +229,15 @@ export async function runEditorialBlueprintAgent(
         }
       }
 
+      const fullContentCount = Array.from(candidatesByUid.values()).filter(
+        (it) => it.evidenceLevel === 'full_content',
+      ).length;
       const preview = deduped.slice(0, 14).map((it) => ({
         uid: it.uid,
         platform: it.sourcePlatform,
         title: it.title.slice(0, 110),
         evidenceLevel: it.evidenceLevel,
+        textRichness: computeContentRichnessUnits(it.rawText ?? ''),
         hasMedia: it.mediaUrls.length > 0,
         snippet: (it.rawText ?? '').slice(0, 180),
       }));
@@ -267,17 +246,18 @@ export async function runEditorialBlueprintAgent(
         ok: true,
         count: deduped.length,
         totalPool: candidatesByUid.size,
-        summary: `检索到 ${deduped.length} 条候选线索（累计 ${candidatesByUid.size} 条）`,
+        fullContentCount,
+        summary: `检索到 ${deduped.length} 条候选线索（累计 ${candidatesByUid.size} 条，其中饱满正文 ${fullContentCount} 条）`,
         items: preview,
       };
     },
   });
 
-  // Tool 2: Selective Readability deep-read for lead candidates
+  // Tool 2: Selective Readability deep-read for lead & feature candidates
   registry.register({
     name: 'read_article_deep',
     description:
-      'Fetch full webpage text and editorial images for 1-4 promising itemUids so you can verify substance before deciding lead stories and multi-source syntheses.',
+      'Fetch full webpage text and editorial images for 1-6 promising itemUids so lead/feature stories have substantive full_content before finalizing.',
     statusLabel: '正在深读重点候选原文与配图…',
     inputSchema: ReadArticleDeepSchema,
     execute: async (args) => {
@@ -289,12 +269,17 @@ export async function runEditorialBlueprintAgent(
             uid: it.uid,
             title: it.title,
             evidenceLevel: it.evidenceLevel,
+            textRichness: computeContentRichnessUnits(it.rawText ?? ''),
             excerpt: (it.rawText ?? '').slice(0, 420),
           }));
+        const fullContentCount = Array.from(candidatesByUid.values()).filter(
+          (it) => it.evidenceLevel === 'full_content',
+        ).length;
         return {
           ok: true,
           count: summaries.length,
-          summary: `已查阅 ${summaries.length} 条缓存正文`,
+          fullContentCount,
+          summary: `已查阅 ${summaries.length} 条缓存正文（饱满正文 ${fullContentCount} 条）`,
           items: summaries,
         };
       }
@@ -311,7 +296,7 @@ export async function runEditorialBlueprintAgent(
             const cleaned = cleanTextForAgent(extracted.extracted.textContent, item.sourcePlatform);
             if (cleaned.length > (item.rawText?.length ?? 0) && cleaned.length >= 60) {
               item.rawText = cleaned;
-              item.evidenceLevel = cleaned.length >= 260 ? 'full_content' : 'snippet';
+              item.evidenceLevel = classifyEvidenceLevel(cleaned);
             }
             if (extracted.extracted.author && !item.author) {
               item.author = extracted.extracted.author;
@@ -329,27 +314,33 @@ export async function runEditorialBlueprintAgent(
             ok: true,
             title: item.title,
             evidenceLevel: item.evidenceLevel,
+            textRichness: computeContentRichnessUnits(item.rawText ?? ''),
             imageCount: item.mediaUrls.length,
             excerpt: (item.rawText ?? '').slice(0, 450),
           };
         }),
       );
 
+      const fullContentCount = Array.from(candidatesByUid.values()).filter(
+        (it) => it.evidenceLevel === 'full_content',
+      ).length;
+
       return {
         ok: true,
         count: readResults.filter((r) => r.ok).length,
-        summary: `深读核验完成 ${readResults.filter((r) => r.ok).length}/${args.itemUids.length} 篇`,
+        fullContentCount,
+        summary: `深读核验完成 ${readResults.filter((r) => r.ok).length}/${args.itemUids.length} 篇（饱满正文 ${fullContentCount} 条）`,
         items: readResults,
       };
     },
   });
 
-  // Tool 3: Compact editorial blueprint submission (fast, verifiable, never hits output token cap)
+  // Tool 3: Compact content-only editorial selection (no premature page/block layout)
   registry.register({
     name: 'finalize_editorial_blueprint',
     description:
-      'Commit the structured editorial blueprint: theme choice, issue title/subtitle/frogEditorNote, ordered article slots (citing verified sourceUids; combine 2-3 related UIDs to synthesize a multi-source feature), and modular inner-page blocks. Do NOT write full article paragraphs here — downstream batch writers will expand each slot from verified full text.',
-    statusLabel: '正在敲定专题蓝图与模块化版面结构…',
+      'Commit the curated editorial plan: theme choice, issue title/subtitle/frogEditorNote, and ordered articleSlots (citing verified sourceUids; combine 2-3 related UIDs to synthesize a multi-source deep feature). Put substantive full_content stories in lead/feature roles and short/metadata_only items in brief. Do NOT write full prose or page layout blocks here.',
+    statusLabel: '正在敲定本期选题清单与头题结构…',
     inputSchema: FinalizeBlueprintSchema,
     execute: (args) => {
       const invalidUids: string[] = [];
@@ -365,22 +356,6 @@ export async function runEditorialBlueprintAgent(
         };
       }
 
-      const validArticleIds = new Set(args.articleSlots.map((s) => s.articleId));
-      const normalizedBlocks: EditorialBlock[] = args.blocks.map((blk) => ({
-        id: blk.id,
-        kind: blk.kind,
-        heading: blk.heading,
-        kicker: blk.kicker,
-        transitionNote: blk.transitionNote,
-        articleUids: blk.articleIds.filter((id) => validArticleIds.has(id)),
-        quoteText: blk.quoteText,
-        quoteAttribution: blk.quoteAttribution,
-        frogComment: blk.frogComment,
-        accent: blk.accent,
-        columns: blk.columns,
-        spotKind: blk.spotKind as SpotIllustrationKind | undefined,
-      }));
-
       const enforcedTheme = input.taskSpec.preferredThemeId ?? args.themeId;
       finalizedBlueprint = {
         themeId: enforcedTheme,
@@ -390,13 +365,12 @@ export async function runEditorialBlueprintAgent(
         frogEditorNote: args.frogEditorNote,
         editorialRationale: args.editorialRationale,
         articleSlots: args.articleSlots.slice(0, targetCount),
-        blocks: normalizedBlocks,
       };
 
       return {
         ok: true,
         finalized: true,
-        summary: `蓝图定稿（${finalizedBlueprint.articleSlots.length} 篇专题 + ${normalizedBlocks.length} 个版面模块）`,
+        summary: `选题蓝图定稿（${finalizedBlueprint.articleSlots.length} 篇精选）`,
       };
     },
   });
@@ -493,15 +467,14 @@ function buildBlueprintSystemPrompt(input: EditorialAgentInput): string {
   return [
     baseStyle,
     '',
-    '=== LIGHTWEIGHT EDITORIAL BLUEPRINT AGENT ===',
-    'Your job is fast, smart editorial research & planning — NOT writing full article bodies inside tool calls.',
+    '=== STAGE 1: REACT RESEARCH & CURATION AGENT ===',
+    'Your job is focused research, full-text verification, and story selection — NOT writing full prose or deciding page/column layout (the downstream print engine handles A4 pagination automatically).',
     'Workflow (typically 2-4 steps):',
-    '1. Call `search_sources` with crisp bilingual keywords. Evaluate results: if thin or off-topic, refine keywords/focusArea and search once more.',
-    '2. Optionally call `read_article_deep` on 2-4 top leads to verify full text & visual richness.',
+    '1. Call `search_sources` with crisp bilingual keywords. Inspect `fullContentCount`, `textRichness`, and topic relevance: if thin or off-topic, refine keywords/focusArea and search once more.',
+    '2. Call `read_article_deep` on top promising candidates whose `evidenceLevel` is NOT yet `full_content` so lead and feature stories have substantive verified text & images before finalizing.',
     '3. Call `finalize_editorial_blueprint` to lock:',
     '   - Concise issueTitle (8-22 Chinese chars or <=14 English words), issueSubtitle, and persona-authentic frogEditorNote (90-150 chars).',
-    '   - Ordered `articleSlots` (1 lead + features/briefs). You MAY pass 2-3 related verified `sourceUids` in one slot to synthesize a multi-source deep feature, and specify a crisp `angle` guiding the downstream writer.',
-    '   - Engaging modular `blocks` (mix `feature_spread`, `comparison_panel`, `brief_wire`, `quote_callout`, `frog_column`, `treasure_corner`).',
+    '   - Ordered `articleSlots` (1 lead + features + briefs/treasure). Place substantive `full_content` items in `lead`/`feature`; demote short `snippet`/`metadata_only` items to `brief`. You MAY pass 2-3 related verified `sourceUids` in one slot to synthesize a multi-source deep feature with a clear `angle`.',
     'STRICT GROUNDING: Every `sourceUid` MUST come verbatim from `search_sources`.',
     memoryLines ? `\n=== USER PREFERENCES ===\n${memoryLines}` : '',
   ]

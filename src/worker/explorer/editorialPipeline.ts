@@ -8,6 +8,7 @@ import {
   type EditionPlan,
 } from '@shared/edition';
 import type { EditorialLanguage, ExploreTaskCreate } from '@shared/types';
+import { computeContentRichnessUnits } from '../connectors/webExtractor';
 import type { UnifiedLlmClient } from '../llm/client';
 import type { PersonaConfig, PersonaManager } from '../persona/loader';
 import type { ExploreBudgetLimiter } from './budget';
@@ -337,12 +338,52 @@ export interface EditorialEnrichmentResult {
   llmUsed: boolean;
 }
 
+function buildUnifiedWritingRules(input: {
+  isEn: boolean;
+  wildcard: boolean;
+  topicSummary: string;
+  personaName: string;
+  includeIssueMeta: boolean;
+}): string[] {
+  const { isEn, wildcard, topicSummary, personaName, includeIssueMeta } = input;
+  if (isEn) {
+    return [
+      `1. TOPIC RELEVANCE CHECK: For each item, set "isOnTopic" (boolean) and "relevanceScore" (0-100) measuring how closely it matches "${topicSummary}"${wildcard ? ' (open serendipitous discovery, so broad interesting picks are on-topic)' : ' (mark clearly unrelated articles as isOnTopic=false, relevanceScore<35)'}.`,
+      `2. SUBSTANTIVE PROSE (NO SHALLOW BLURBS — APPLY EQUALLY TO EVERY BATCH):`,
+      `   - slotRole="lead" (when evidenceLevel != "metadata_only"): write 2-3 substantive paragraphs totaling 220-360 words (~1300-2100 chars) unfolding background, concrete details/numbers/mechanics from the excerpt, and why it matters; plus a crisp "deck", an editorial "pullQuote", and a charming "frogTake".`,
+      `   - slotRole="feature" (when evidenceLevel != "metadata_only"): write 2-3 detailed paragraphs totaling 150-260 words (~900-1500 chars) explaining specifics, nuance, and reader value; plus "deck" and a distinct "frogTake".`,
+      `   - slotRole="brief" or "treasure": write 1-2 information-dense paragraphs (65-115 words) with concrete specifics + a snappy "frogTake".`,
+      `   - CRITICAL anti-hallucination rule: if evidenceLevel == "metadata_only", paragraphs MUST stay 1 concise cue under 155 characters with zero invented details, plus a short honest "frogTake". Strip any scraper/forum noise.`,
+      `3. FROG VOICE: Every single article MUST include a lively, persona-authentic "frogTake" (1-2 sentences) in natural English matching "${personaName}".`,
+      ...(includeIssueMeta
+        ? [
+            `4. ISSUE META: Write a bespoke 80-120 word "frogEditorNote" referencing this exact topic and stories. "issueTitle" (<= 16 words) and "issueSubtitle" MUST directly reflect "${topicSummary}".`,
+          ]
+        : []),
+    ];
+  }
+
+  return [
+    `1. 主题强对齐核验：为每条素材评估 isOnTopic（boolean）与 relevanceScore（0-100）${wildcard ? '（本次为随缘寻宝，高质量有趣条目均视为切题）' : `；若与「${topicSummary}」明显无关，请如实标为 isOnTopic=false 且 relevanceScore<35`}。`,
+    `2. 去杂扩写与深度叙述（每一批次标准完全一致，绝不敷衍简写）：`,
+    `   - 先去除原文里的时间戳、按钮文案、论坛水词与乱码杂质，再提炼核心事实；`,
+    `   - slotRole="lead"（非 metadata_only）：写 2-3 段丰满深入的报刊正文，总字数 380-620 字（每段 140-220 字），完整交代来龙去脉、素材里的具体案例/数据/技术或作品细节以及值得关注的理由；必须提供导语 deck、高亮引语 pullQuote 和青蛙短评 frogTake。`,
+    `   - slotRole="feature"（非 metadata_only）：写 2-3 段内容扎实的报道或评析，总字数 260-460 字（每段 120-190 字），把核心信息、关键亮点与读者看点讲透；必须提供 deck 与青蛙短评 frogTake。`,
+    `   - slotRole="brief" 或 "treasure"：写 1-2 段高密度具体解读（110-180 字，讲清做了什么、具体亮点在哪、适合谁），并附带一条鲜活的青蛙短评 frogTake。`,
+    `   - 反幻觉红线：若某条目 evidenceLevel 为 "metadata_only"，paragraphs 严格限制为 1 段不超过 150 字的克制线索说明，绝不编造原文未给出的细节，但仍可附上贴合性格的诚实 frogTake。`,
+    `3. 青蛙特色语言风格：每一条稿件都要有独具「${personaName}」口吻的 frogTake（1-2 句，鲜活具体，禁止千篇一律）。`,
+    ...(includeIssueMeta
+      ? [
+          `4. 卷首与期名：issueTitle（建议 8-22 字，凝练有刊物感）、issueSubtitle（<= 80 字）与 frogEditorNote（100-160 字）必须紧扣「${topicSummary}」与本期真实内容。`,
+        ]
+      : []),
+  ];
+}
+
 /**
  * Stage 2: Dedicated API enrichment module.
- * Sends fetched search items to the configured LLM API to:
- *   1. Score & verify strict topic relevance against the user's requested topic;
- *   2. Deeply enrich every item's narrative into concrete, multi-paragraph prose in the user's target language;
- *   3. Weave authentic frog persona commentary (`frogTake` + `frogEditorNote`) into every entry.
+ * Sends fetched search items to the configured LLM API in resilient 3-article batches using ONE
+ * unified writing standard so later articles are just as rich and specific as the opening batch.
  */
 export async function enrichCandidatesWithLlm(input: {
   candidates: readonly ScoredContentItem[];
@@ -376,7 +417,6 @@ export async function enrichCandidatesWithLlm(input: {
   const isEn = language === 'en';
   const wildcard = isWildcardTopics(taskSpec.topics);
   const systemPrompt = buildFrogEditorialSystemPrompt(persona, personaManager, language);
-  // Keep batches compact (3 articles/call) so responses finish fast without hitting output token caps
   const batchSize = 3;
 
   let issueTitle: string | undefined;
@@ -385,87 +425,10 @@ export async function enrichCandidatesWithLlm(input: {
   let llmUsed = false;
   let lastErrorReason: string | undefined;
 
-  try {
-    const firstBatch = candidates.slice(0, batchSize);
-    const firstPayload = firstBatch.map((it, idx) => ({
-      itemUid: it.uid,
-      slotRole: slotRoles[idx] ?? 'feature',
-      platform: it.sourcePlatform,
-      author: it.author ?? '',
-      publishedAt: it.publishedAt ?? '',
-      title: it.title,
-      evidenceLevel: it.evidenceLevel,
-      excerpt: (it.rawText ?? '').slice(0, 2400),
-    }));
+  for (let offset = 0; offset < candidates.length; offset += batchSize) {
+    const isFirstBatch = offset === 0;
+    if (!isFirstBatch && !budget.canSpendTokens(3500)) break;
 
-    const firstUserPrompt = isEn
-      ? [
-          `You are curating & enriching "${publicationLabel}" for the user's exact requested topic: "${taskSpec.topicSummary}".`,
-          `Target Output Language: ENGLISH. Output strict JSON ONLY.`,
-          `Editorial Enrichment & Style Requirements:`,
-          `1. TOPIC RELEVANCE CHECK: For each item, set "isOnTopic" (boolean) and "relevanceScore" (0-100) measuring how closely it matches "${taskSpec.topicSummary}"${wildcard ? ' (user asked for open serendipitous discovery, so broad interesting picks are on-topic)' : ' (mark clearly unrelated articles as isOnTopic=false, relevanceScore<35)'}.`,
-          `2. CONCRETE DEPTH (NO SHALLOW BLURBS):`,
-          `   - slotRole="lead" (when evidenceLevel != "metadata_only"): write 2-3 substantive paragraphs (100-150 words each) unfolding background, concrete details/numbers/mechanics from the excerpt, and why it matters; plus a crisp "deck", an editorial "pullQuote", and a charming "frogTake".`,
-          `   - slotRole="feature" (when evidenceLevel != "metadata_only"): write 2-3 detailed paragraphs (85-135 words each) explaining specifics, nuance, and reader value; plus "deck" and a distinct "frogTake".`,
-          `   - slotRole="brief" or "treasure": write 1-2 information-dense paragraphs (65-105 words) with concrete specifics + a snappy "frogTake".`,
-          `   - CRITICAL anti-hallucination rule: if evidenceLevel == "metadata_only", paragraphs MUST stay 1 concise cue under 155 characters with zero invented details, plus a short honest "frogTake".`,
-          `3. FROG VOICE & LANGUAGE FLAVOR: Every single article MUST include a lively, persona-authentic "frogTake" (1-2 sentences) in natural English matching "${persona.name}", and write a bespoke 80-120 word "frogEditorNote" referencing this exact topic and stories.`,
-          `4. ISSUE TITLE ALIGNMENT: "issueTitle" and "issueSubtitle" MUST directly reflect "${taskSpec.topicSummary}". Keep "issueTitle" concise (<= 24 words).`,
-          `JSON Schema: { "issueTitle": string, "issueSubtitle": string, "frogEditorNote": string, "articles": [{ "itemUid": string, "isOnTopic": boolean, "relevanceScore": number, "eyebrow": string, "headline": string, "deck"?: string, "paragraphs": string[], "pullQuote"?: string, "frogTake": string }] }`,
-          `Verified Candidate Pool:\n${JSON.stringify(firstPayload, null, 2)}`,
-        ].join('\n')
-      : [
-          `请为本期「${publicationLabel}」执行【深度内容丰富 + 主题相关性核验 + 青蛙语言风格润色】，用户指定的搜索主题为：「${taskSpec.topicSummary}」。`,
-          `目标语言：简体中文（所有标题、导语、正文、引语、青蛙短评与卷首语必须为流畅地道的中文，外文素材须自然编译并保留关键专有名词）。只输出严格 JSON。`,
-          `深度丰富与风格要求：`,
-          `1. 主题强对齐核验：为每条素材评估 isOnTopic（boolean）与 relevanceScore（0-100）${wildcard ? '（本次为随缘寻宝，高质量有趣条目均视为切题）' : `；若与「${taskSpec.topicSummary}」明显无关，请如实标为 isOnTopic=false 且 relevanceScore<35`}。`,
-          `2. 拒绝敷衍简写，务必写出具体细节：`,
-          `   - slotRole="lead"（非 metadata_only）：写 2-3 段丰满深入的报刊正文（每段 140-220 字），完整交代背景、素材里的具体案例/数据/技术或创作亮点、以及值得关注的理由；必须提供导语 deck、高亮引语 pullQuote 和青蛙短评 frogTake。`,
-          `   - slotRole="feature"（非 metadata_only）：写 2-3 段内容扎实的报道或评论（每段 120-190 字），把核心信息、关键细节与看点讲透；必须提供 deck 与青蛙短评 frogTake。`,
-          `   - slotRole="brief" 或 "treasure"：写 1-2 段高密度具体解读（100-150 字，讲清做了什么、具体亮点在哪、适合谁），并附带一条鲜活的青蛙短评 frogTake。`,
-          `   - 反幻觉红线：若某条目 evidenceLevel 为 "metadata_only"，paragraphs 严格限制为 1 段不超过 150 字的克制线索说明，绝不编造原文未给出的细节，但仍可附上贴合性格的诚实 frogTake。`,
-          `3. 青蛙特色语言风格：每一条稿件都要有独具「${persona.name}」口吻的 frogTake（1-2 句，鲜活具体，禁止千篇一律），并在 frogEditorNote 中写 100-160 字紧扣「${taskSpec.topicSummary}」与本期真实内容的卷首青蛙手记。`,
-          `4. 期名紧扣主题：issueTitle（建议 8-22 字，凝练有刊物感）与 issueSubtitle（<= 80 字）必须明确对应「${taskSpec.topicSummary}」。`,
-          `JSON 结构：{ "issueTitle": string, "issueSubtitle": string, "frogEditorNote": string, "articles": [{ "itemUid": string, "isOnTopic": boolean, "relevanceScore": number, "eyebrow": string, "headline": string, "deck"?: string, "paragraphs": string[], "pullQuote"?: string, "frogTake": string }] }`,
-          `已核验候选素材池：\n${JSON.stringify(firstPayload, null, 2)}`,
-        ].join('\n');
-
-    const firstRes = await llmClient.completeJson(
-      {
-        systemPrompt,
-        userPrompt: firstUserPrompt,
-        tier: 'strong',
-        maxTokens: 5600,
-      },
-      LenientBatchEnvelopeSchema,
-    );
-    budget.recordTokens(firstRes.tokensUsed);
-
-    const safeTitle = trimOptionalString(firstRes.data.issueTitle, 120);
-    const safeSub = trimOptionalString(firstRes.data.issueSubtitle, 300);
-    const safeNote = trimOptionalString(firstRes.data.frogEditorNote, 460);
-    if (safeTitle && safeTitle.length >= 2) issueTitle = safeTitle;
-    if (safeSub && safeSub.length >= 4) issueSubtitle = safeSub;
-    if (safeNote && safeNote.length >= 15) frogEditorNote = safeNote;
-
-    for (const rawArt of firstRes.data.articles) {
-      const parsedArt = parseEnrichedArticleResilient(rawArt);
-      if (parsedArt) {
-        enrichedByUid.set(parsedArt.itemUid, parsedArt);
-        llmUsed = true;
-      }
-    }
-    if (!llmUsed) {
-      lastErrorReason = '首轮润色返回空稿件列表';
-    }
-  } catch (error) {
-    lastErrorReason = error instanceof Error ? error.message : String(error);
-    console.warn('[editorialPipeline] First LLM enrichment batch failed:', error);
-  }
-
-  // Subsequent batches run independently so one failed batch never wipes out the rest
-  for (let offset = batchSize; offset < candidates.length; offset += batchSize) {
-    if (!budget.canSpendTokens(3500)) break;
     const slice = candidates.slice(offset, offset + batchSize);
     const batchPayload = slice.map((it, localIdx) => ({
       itemUid: it.uid,
@@ -475,43 +438,77 @@ export async function enrichCandidatesWithLlm(input: {
       publishedAt: it.publishedAt ?? '',
       title: it.title,
       evidenceLevel: it.evidenceLevel,
-      excerpt: (it.rawText ?? '').slice(0, 2000),
+      excerpt: (it.rawText ?? '').slice(0, 2400),
     }));
 
-    const batchPrompt = isEn
+    const rules = buildUnifiedWritingRules({
+      isEn,
+      wildcard,
+      topicSummary: taskSpec.topicSummary,
+      personaName: persona.name,
+      includeIssueMeta: isFirstBatch,
+    });
+
+    const userPrompt = isEn
       ? [
-          `Continue enriching the next ${slice.length} articles for "${publicationLabel}" on topic "${taskSpec.topicSummary}" in idiomatic editorial ENGLISH.`,
-          `Score isOnTopic & relevanceScore (0-100), write 2 rich concrete paragraphs per feature (1 concise cue <= 155 chars if metadata_only), and give EVERY article a distinct "${persona.name}" frogTake.`,
-          `Output strict JSON: { "articles": [{ "itemUid", "isOnTopic", "relevanceScore", "eyebrow", "headline", "deck"?, "paragraphs", "frogTake" }] }`,
-          `Items:\n${JSON.stringify(batchPayload, null, 2)}`,
+          isFirstBatch
+            ? `You are curating & enriching "${publicationLabel}" for the user's exact requested topic: "${taskSpec.topicSummary}".`
+            : `Continue enriching the next ${slice.length} articles for "${publicationLabel}" on topic "${taskSpec.topicSummary}" with the EXACT SAME editorial depth.`,
+          `Target Output Language: ENGLISH. Output strict JSON ONLY.`,
+          ...rules,
+          isFirstBatch
+            ? `JSON Schema: { "issueTitle": string, "issueSubtitle": string, "frogEditorNote": string, "articles": [{ "itemUid": string, "isOnTopic": boolean, "relevanceScore": number, "eyebrow": string, "headline": string, "deck"?: string, "paragraphs": string[], "pullQuote"?: string, "frogTake": string }] }`
+            : `JSON Schema: { "articles": [{ "itemUid": string, "isOnTopic": boolean, "relevanceScore": number, "eyebrow": string, "headline": string, "deck"?: string, "paragraphs": string[], "pullQuote"?: string, "frogTake": string }] }`,
+          `Verified Candidate Pool:\n${JSON.stringify(batchPayload, null, 2)}`,
         ].join('\n')
       : [
-          `继续为主题「${taskSpec.topicSummary}」的「${publicationLabel}」深度撰写后续 ${slice.length} 条简体中文内容，只输出严格 JSON：{ "articles": [{ "itemUid", "isOnTopic", "relevanceScore", "eyebrow", "headline", "deck"?, "paragraphs", "frogTake" }] }。`,
-          `请评估 isOnTopic 与 relevanceScore（0-100），每篇非 metadata_only 写出 2 段具体饱满的细节叙述（metadata_only 严格 1 段 <= 150 字），并为每条附上「${persona.name}」口吻的青蛙短评 frogTake。`,
-          `候选素材：\n${JSON.stringify(batchPayload, null, 2)}`,
+          isFirstBatch
+            ? `请为本期「${publicationLabel}」执行【内容去杂 + 深度扩写 + 主题核验 + 青蛙风格润色】，用户指定主题：「${taskSpec.topicSummary}」。`
+            : `请继续为主题「${taskSpec.topicSummary}」的「${publicationLabel}」以同等深度撰写后续 ${slice.length} 篇简体中文稿件。`,
+          `目标语言：简体中文（外文素材须自然编译并保留关键专有名词）。只输出严格 JSON。`,
+          ...rules,
+          isFirstBatch
+            ? `JSON 结构：{ "issueTitle": string, "issueSubtitle": string, "frogEditorNote": string, "articles": [{ "itemUid": string, "isOnTopic": boolean, "relevanceScore": number, "eyebrow": string, "headline": string, "deck"?: string, "paragraphs": string[], "pullQuote"?: string, "frogTake": string }] }`
+            : `JSON 结构：{ "articles": [{ "itemUid": string, "isOnTopic": boolean, "relevanceScore": number, "eyebrow": string, "headline": string, "deck"?: string, "paragraphs": string[], "pullQuote"?: string, "frogTake": string }] }`,
+          `已核验候选素材池：\n${JSON.stringify(batchPayload, null, 2)}`,
         ].join('\n');
 
     try {
-      const batchRes = await llmClient.completeJson(
+      const res = await llmClient.completeJson(
         {
           systemPrompt,
-          userPrompt: batchPrompt,
+          userPrompt,
           tier: 'strong',
-          maxTokens: 4800,
+          maxTokens: isFirstBatch ? 5600 : 5200,
         },
         LenientBatchEnvelopeSchema,
       );
-      budget.recordTokens(batchRes.tokensUsed);
-      for (const rawArt of batchRes.data.articles) {
+      budget.recordTokens(res.tokensUsed);
+
+      if (isFirstBatch) {
+        const safeTitle = trimOptionalString(res.data.issueTitle, 120);
+        const safeSub = trimOptionalString(res.data.issueSubtitle, 300);
+        const safeNote = trimOptionalString(res.data.frogEditorNote, 460);
+        if (safeTitle && safeTitle.length >= 2) issueTitle = safeTitle;
+        if (safeSub && safeSub.length >= 4) issueSubtitle = safeSub;
+        if (safeNote && safeNote.length >= 15) frogEditorNote = safeNote;
+      }
+
+      let batchCount = 0;
+      for (const rawArt of res.data.articles) {
         const parsedArt = parseEnrichedArticleResilient(rawArt);
         if (parsedArt) {
           enrichedByUid.set(parsedArt.itemUid, parsedArt);
           llmUsed = true;
+          batchCount += 1;
         }
+      }
+      if (isFirstBatch && batchCount === 0) {
+        lastErrorReason = '首轮润色返回空稿件列表';
       }
     } catch (error) {
       lastErrorReason = error instanceof Error ? error.message : String(error);
-      console.warn(`[editorialPipeline] Batch offset=${offset} failed:`, error);
+      console.warn(`[editorialPipeline] Enrichment batch offset=${offset} failed:`, error);
     }
   }
 
@@ -528,12 +525,14 @@ export async function enrichCandidatesWithLlm(input: {
   };
 }
 
-function listAllPlanArticles(plan: EditionPlan): EditionArticle[] {
+function listAllPlanArticlesWithRoles(
+  plan: EditionPlan,
+): Array<{ role: EditorialSlotRole; article: EditionArticle }> {
   return [
-    plan.leadArticle,
-    ...plan.briefItems,
-    ...plan.featureArticles,
-    ...(plan.treasurePick ? [plan.treasurePick] : []),
+    { role: 'lead', article: plan.leadArticle },
+    ...plan.briefItems.map((article) => ({ role: 'brief' as const, article })),
+    ...plan.featureArticles.map((article) => ({ role: 'feature' as const, article })),
+    ...(plan.treasurePick ? [{ role: 'treasure' as const, article: plan.treasurePick }] : []),
   ];
 }
 
@@ -551,29 +550,51 @@ function hasLanguageMismatch(article: EditionArticle, language: EditorialLanguag
   return cjkCount > 12 || titleCjk > 6;
 }
 
+function minBodyLengthForRole(role: EditorialSlotRole, language: EditorialLanguage): number {
+  if (language === 'en') {
+    if (role === 'lead') return 650;
+    if (role === 'feature') return 450;
+    return 140;
+  }
+  if (role === 'lead') return 320;
+  if (role === 'feature') return 220;
+  return 85;
+}
+
 /**
- * Programmatic pre-template editorial audit verifying bindings, target language consistency,
- * content richness, frog persona commentary, and topic alignment.
+ * Programmatic editorial audit verifying source bindings, target language consistency,
+ * role-calibrated narrative richness (only when verified source text is rich enough to expand),
+ * frog persona commentary, and topic alignment.
  */
 export function auditEditionPlan(
   plan: EditionPlan,
   taskSpec: ExploreTaskCreate,
   allowedPool: readonly AllowedSourceReference[],
   expectFrogVoice: boolean,
+  sourceRichnessByUid?: ReadonlyMap<string, number>,
 ): EditionAuditReport {
   const binding = validateEditionPlanBindings(plan, allowedPool);
-  const articles = listAllPlanArticles(plan);
+  const entries = listAllPlanArticlesWithRoles(plan);
   const languageMismatchUids: string[] = [];
   const thinArticleUids: string[] = [];
   const missingFrogVoiceUids: string[] = [];
 
-  for (const art of articles) {
+  for (const { role, article: art } of entries) {
     if (hasLanguageMismatch(art, plan.language)) {
       languageMismatchUids.push(art.itemUid);
     }
     const bodyLen = art.paragraphs.reduce((acc, p) => acc + p.trim().length, 0);
-    const minRichLen = plan.language === 'en' ? 120 : 75;
-    if (art.evidenceLevel !== 'metadata_only' && bodyLen < minRichLen) {
+    const roleMinLen = minBodyLengthForRole(role, plan.language);
+    const sourceUnits = sourceRichnessByUid?.get(art.itemUid);
+    // Cap required expansion length against actual verified source richness so we never force hallucination
+    const effectiveMinLen =
+      sourceUnits !== undefined
+        ? Math.min(roleMinLen, Math.max(85, Math.floor(sourceUnits * 0.72)))
+        : roleMinLen;
+    const sourceHasEnoughDepth =
+      art.evidenceLevel === 'full_content' ||
+      (art.evidenceLevel === 'snippet' && (sourceUnits === undefined || sourceUnits >= 220));
+    if (art.evidenceLevel !== 'metadata_only' && sourceHasEnoughDepth && bodyLen < effectiveMinLen) {
       thinArticleUids.push(art.itemUid);
     }
     if (expectFrogVoice && !art.frogTake?.trim()) {
@@ -634,10 +655,10 @@ function applyArticlePatch(
 }
 
 /**
- * Stage 3: Final Pre-Template Quality & Style Review Pass.
- * Inspects the drafted EditionPlan for topic alignment, language compliance, narrative specificity,
- * and frog persona style — invoking an LLM copy-edit review pass when configured — and strictly
- * re-validates schema & source bindings before handing the finalized plan to the TSX template renderer.
+ * Stage 2B: Targeted Quality & Richness Self-Check Loop.
+ * Audits every article against role-calibrated depth, target language, frog persona voice, and
+ * topic alignment. Skips redundant LLM calls when everything already passes; otherwise sends ONLY
+ * the offending articles with their full verified excerpts for targeted repair (up to 2 passes).
  */
 export async function reviewEditionBeforeTemplate(input: {
   draftPlan: EditionPlan;
@@ -666,61 +687,89 @@ export async function reviewEditionBeforeTemplate(input: {
     evidenceLevel: s.evidenceLevel,
   }));
   const candidateByUid = new Map(candidates.map((c) => [c.uid, c]));
+  const sourceRichnessByUid = new Map(
+    candidates.map((c) => [c.uid, computeContentRichnessUnits(c.rawText ?? '')]),
+  );
 
   let currentPlan = draftPlan;
-  let report = auditEditionPlan(currentPlan, taskSpec, allowedPool, llmEnrichmentUsed);
+  let report = auditEditionPlan(
+    currentPlan,
+    taskSpec,
+    allowedPool,
+    llmEnrichmentUsed,
+    sourceRichnessByUid,
+  );
 
-  if (llmClient?.isConfigured() && budget.canSpendTokens(2800)) {
+  const maxRepairRounds = 2;
+  let anyRepairApplied = false;
+  let lastReviewNotes: string | undefined;
+
+  for (let round = 0; round < maxRepairRounds; round += 1) {
+    if (report.passed) break;
+    if (!llmClient?.isConfigured() || !budget.canSpendTokens(2800)) break;
+
+    const offendingUids = new Set([
+      ...report.languageMismatchUids,
+      ...report.thinArticleUids,
+      ...report.missingFrogVoiceUids,
+    ]);
+    const offendingEntries = listAllPlanArticlesWithRoles(currentPlan).filter(({ article }) =>
+      offendingUids.has(article.itemUid),
+    );
+    if (offendingEntries.length === 0 && report.topicAligned) break;
+
     try {
       const isEn = currentPlan.language === 'en';
-      const draftArticles = listAllPlanArticles(currentPlan).map((art) => ({
+      const targetArticles = offendingEntries.map(({ role, article: art }) => ({
         itemUid: art.itemUid,
+        slotRole: role,
+        minCharsTarget: minBodyLengthForRole(role, currentPlan.language),
         evidenceLevel: art.evidenceLevel,
         eyebrow: art.eyebrow,
         headline: art.title,
         deck: art.deck,
         paragraphs: art.paragraphs,
         frogTake: art.frogTake,
-        verifiedSourceExcerpt: (candidateByUid.get(art.itemUid)?.rawText ?? '').slice(0, 900),
+        verifiedSourceExcerpt: (candidateByUid.get(art.itemUid)?.rawText ?? '').slice(0, 2400),
       }));
 
       const issuesSummary = [
         report.languageMismatchUids.length > 0
-          ? `Language mismatches on itemUids: ${report.languageMismatchUids.join(', ')}`
+          ? `Language mismatches: ${report.languageMismatchUids.join(', ')}`
           : null,
         report.thinArticleUids.length > 0
-          ? `Too-brief descriptions needing richer concrete details from verifiedSourceExcerpt on itemUids: ${report.thinArticleUids.join(', ')}`
+          ? `Too-brief articles needing substantive multi-paragraph expansion from verifiedSourceExcerpt: ${report.thinArticleUids.join(', ')}`
           : null,
         report.missingFrogVoiceUids.length > 0
-          ? `Missing frogTake persona voice on itemUids: ${report.missingFrogVoiceUids.join(', ')}`
+          ? `Missing frogTake persona voice: ${report.missingFrogVoiceUids.join(', ')}`
           : null,
         !report.topicAligned
-          ? `Issue title/editor note should explicitly reflect user topic "${taskSpec.topicSummary}"`
+          ? `Issue title/editor note must reflect user topic "${taskSpec.topicSummary}"`
           : null,
       ].filter(Boolean);
 
       const reviewPrompt = isEn
         ? [
-            `Perform a FINAL PRE-PRINT QUALITY & STYLE CHECK before binding this issue to the layout template.`,
+            `TARGETED EDITORIAL REPAIR PASS #${round + 1}: fix ONLY the flagged issues below.`,
             `Requested Topic: "${taskSpec.topicSummary}" | Target Language: ENGLISH | Frog Persona: "${persona.name}"`,
-            `Automated Pre-Check Findings: ${issuesSummary.length > 0 ? issuesSummary.join(' ; ') : 'No structural errors — polish language cadence, specificity, and frog persona warmth where helpful.'}`,
-            `Checklist:`,
-            `1. Confirm issueTitle, issueSubtitle, and frogEditorNote match "${taskSpec.topicSummary}" in natural English.`,
-            `2. Fix any remaining non-English text or shallow summaries using ONLY verifiedSourceExcerpt (keep metadata_only <= 155 chars).`,
-            `3. Ensure every article has a lively, character-authentic frogTake matching "${persona.name}".`,
+            `Findings: ${issuesSummary.join(' ; ')}`,
+            `Rules:`,
+            `1. Expand each flagged article using concrete facts, numbers, and context from verifiedSourceExcerpt to meet or exceed minCharsTarget (lead: 2-3 rich paragraphs; feature: 2-3 paragraphs; brief: 1-2 dense paragraphs). Keep metadata_only <= 155 chars.`,
+            `2. Translate any remaining non-English passages into idiomatic English and ensure every article has a distinctive "${persona.name}" frogTake.`,
+            `3. If topicAligned failed, update issueTitle/issueSubtitle/frogEditorNote to match "${taskSpec.topicSummary}".`,
             `Return strict JSON: { "approved": boolean, "reviewNotes": string, "issueTitle"?: string, "issueSubtitle"?: string, "frogEditorNote"?: string, "articlePatches": [{ "itemUid": string, "eyebrow"?: string, "headline"?: string, "deck"?: string, "paragraphs"?: string[], "pullQuote"?: string, "frogTake"?: string }] }`,
-            `Draft Edition:\n${JSON.stringify({ issueTitle: currentPlan.title, issueSubtitle: currentPlan.subtitle, frogEditorNote: currentPlan.frogEditorNote, articles: draftArticles }, null, 2)}`,
+            `Items to Repair:\n${JSON.stringify({ issueTitle: currentPlan.title, issueSubtitle: currentPlan.subtitle, frogEditorNote: currentPlan.frogEditorNote, articles: targetArticles }, null, 2)}`,
           ].join('\n')
         : [
-            `请在对刊物进行最终模板排版输出前，执行【终审校对与风格精修】。`,
+            `【定向去杂与扩写补修 · 第 ${round + 1} 轮】仅针对以下未达标项执行精准修补：`,
             `用户指定主题：「${taskSpec.topicSummary}」 | 目标语言：简体中文 | 青蛙性格：「${persona.name}」`,
-            `程序初检提示：${issuesSummary.length > 0 ? issuesSummary.join('；') : '结构校验通过，请重点核查每条内容是否足够具体耐读、语言是否地道流畅、青蛙特色口吻是否生动贴切。'}`,
-            `终审清单：`,
-            `1. 核对 issueTitle、issueSubtitle、frogEditorNote 是否紧扣「${taskSpec.topicSummary}」且为地道中文。`,
-            `2. 若有未翻译的外文段落、或描述过短空洞的条目，请严格基于 verifiedSourceExcerpt 补足具体细节（metadata_only 保持单段 <= 150 字，不编造事实）。`,
-            `3. 检查并润色每条稿件的 frogTake 与卷首手记，确保体现「${persona.name}」鲜明的青蛙编辑口吻。`,
+            `质检问题：${issuesSummary.join('；')}`,
+            `修补规范：`,
+            `1. 针对字数偏少的稿件，严格依据 verifiedSourceExcerpt 补足具体细节、数据、背景与看点，达到或超过 minCharsTarget（lead 写足 2-3 段 380+ 字，feature 写足 2-3 段 260+ 字，brief 写足 110+ 字；metadata_only 严格单段 <= 150 字，不编造事实）。`,
+            `2. 清理外文残留与抓取杂质，确保每条都有鲜活的「${persona.name}」青蛙短评 frogTake。`,
+            `3. 若期名未对齐主题，同步修正 issueTitle / issueSubtitle / frogEditorNote。`,
             `只输出严格 JSON：{ "approved": boolean, "reviewNotes": string, "issueTitle"?: string, "issueSubtitle"?: string, "frogEditorNote"?: string, "articlePatches": [{ "itemUid": string, "eyebrow"?: string, "headline"?: string, "deck"?: string, "paragraphs"?: string[], "pullQuote"?: string, "frogTake"?: string }] }`,
-            `待终审草稿：\n${JSON.stringify({ issueTitle: currentPlan.title, issueSubtitle: currentPlan.subtitle, frogEditorNote: currentPlan.frogEditorNote, articles: draftArticles }, null, 2)}`,
+            `待修补条目：\n${JSON.stringify({ issueTitle: currentPlan.title, issueSubtitle: currentPlan.subtitle, frogEditorNote: currentPlan.frogEditorNote, articles: targetArticles }, null, 2)}`,
           ].join('\n');
 
       const reviewRes = await llmClient.completeJson(
@@ -732,7 +781,7 @@ export async function reviewEditionBeforeTemplate(input: {
           ),
           userPrompt: reviewPrompt,
           tier: 'strong',
-          maxTokens: 3800,
+          maxTokens: 4200,
           temperature: 0.35,
         },
         FinalReviewPatchSchema,
@@ -761,17 +810,44 @@ export async function reviewEditionBeforeTemplate(input: {
 
       const postCheck = validateEditionPlanBindings(candidatePlan, allowedPool);
       if (postCheck.valid) {
+        const prevIssueCount = offendingUids.size + (report.topicAligned ? 0 : 1);
         currentPlan = candidatePlan;
+        anyRepairApplied = true;
+        lastReviewNotes = reviewRes.data.reviewNotes;
         report = {
-          ...auditEditionPlan(currentPlan, taskSpec, allowedPool, true),
+          ...auditEditionPlan(currentPlan, taskSpec, allowedPool, true, sourceRichnessByUid),
           llmReviewApplied: true,
-          reviewNotes: reviewRes.data.reviewNotes,
+          reviewNotes: lastReviewNotes,
         };
+        const nextIssueCount =
+          new Set([
+            ...report.languageMismatchUids,
+            ...report.thinArticleUids,
+            ...report.missingFrogVoiceUids,
+          ]).size + (report.topicAligned ? 0 : 1);
+        // Stop immediately if converged, approved without remaining critical mismatches, or no progress made
+        if (
+          report.passed ||
+          (reviewRes.data.approved && nextIssueCount >= prevIssueCount) ||
+          nextIssueCount >= prevIssueCount
+        ) {
+          break;
+        }
+      } else {
+        break;
       }
     } catch (error) {
-      console.warn('[editorialPipeline] Final review pass skipped on error:', error);
+      console.warn('[editorialPipeline] Targeted repair pass skipped on error:', error);
+      break;
     }
   }
 
-  return { plan: currentPlan, report };
+  return {
+    plan: currentPlan,
+    report: {
+      ...report,
+      llmReviewApplied: anyRepairApplied,
+      reviewNotes: lastReviewNotes ?? report.reviewNotes,
+    },
+  };
 }

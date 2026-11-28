@@ -6,26 +6,6 @@ export type EvidenceLevel = z.infer<typeof EvidenceLevelSchema>;
 export const SpotIllustrationKindSchema = z.enum(['tech', 'game', 'book', 'creative', 'treasure']);
 export type SpotIllustrationKind = z.infer<typeof SpotIllustrationKindSchema>;
 
-export const ArticleLayoutVariantSchema = z.enum([
-  'hero',
-  'feature',
-  'compact',
-  'spotlight',
-  'digest',
-]);
-export type ArticleLayoutVariant = z.infer<typeof ArticleLayoutVariantSchema>;
-
-export const EditorialBlockKindSchema = z.enum([
-  'hero_lead',
-  'brief_wire',
-  'feature_spread',
-  'comparison_panel',
-  'quote_callout',
-  'frog_column',
-  'treasure_corner',
-]);
-export type EditorialBlockKind = z.infer<typeof EditorialBlockKindSchema>;
-
 const SafeIdSchema = z
   .string()
   .trim()
@@ -52,12 +32,16 @@ const ImageSrcSchema = z
     'Media URL must be http(s):// or data:image/*',
   );
 
+export const MediaTierSchema = z.enum(['editorial', 'thumbnail']);
+export type MediaTier = z.infer<typeof MediaTierSchema>;
+
 export const MediaAssetSchema = z.object({
   url: ImageSrcSchema,
   width: z.number().int().positive().optional(),
   height: z.number().int().positive().optional(),
   caption: z.string().trim().max(200).optional(),
   figTag: z.string().trim().max(32).optional(),
+  tier: MediaTierSchema.optional(),
 });
 export type MediaAsset = z.infer<typeof MediaAssetSchema>;
 
@@ -67,9 +51,10 @@ export type MediaSlotLayout = 'landscape' | 'portrait' | 'square' | 'gallery_2' 
  * Automatically routes third-party media into editorial containers without awkward cropping:
  *   0 images -> none
  *   2+ images -> gallery_2
- *   ratio >= 1.35 -> landscape (16:9)
- *   ratio < 0.85  -> portrait (3:4 split)
- *   0.85 <= ratio < 1.35 -> square (1:1 split)
+ *   thumbnail tier (320-479px) -> portrait/square compact side-split (never stretched full-width)
+ *   ratio >= 1.35 -> landscape
+ *   ratio < 0.85  -> portrait
+ *   0.85 <= ratio < 1.35 -> square
  */
 export function resolveMediaSlot(media: readonly MediaAsset[]): MediaSlotLayout {
   if (media.length === 0) return 'none';
@@ -77,6 +62,9 @@ export function resolveMediaSlot(media: readonly MediaAsset[]): MediaSlotLayout 
   const first = media[0];
   if (!first || !first.width || !first.height) return 'landscape';
   const ratio = first.width / first.height;
+  if (first.tier === 'thumbnail' && ratio >= 0.85) {
+    return 'square';
+  }
   if (ratio >= 1.35) return 'landscape';
   if (ratio < 0.85) return 'portrait';
   return 'square';
@@ -103,7 +91,7 @@ export const EditionArticleSchema = z.object({
   pullQuote: z.string().trim().max(320).optional(),
   frogTake: z.string().trim().max(260).optional(),
   sectionNote: z.string().trim().max(260).optional(),
-  layoutVariant: ArticleLayoutVariantSchema.optional(),
+  layoutVariant: z.enum(['hero', 'feature', 'compact', 'spotlight', 'digest']).optional(),
   tags: z.array(z.string().trim().min(1).max(32)).max(5).default([]),
   evidenceLevel: EvidenceLevelSchema.default('full_content'),
   sources: z.array(EditionSourceSchema).min(1).max(6),
@@ -112,22 +100,6 @@ export const EditionArticleSchema = z.object({
   isEnglishTitle: z.boolean().optional(),
 });
 export type EditionArticle = z.infer<typeof EditionArticleSchema>;
-
-export const EditorialBlockSchema = z.object({
-  id: SafeIdSchema,
-  kind: EditorialBlockKindSchema,
-  heading: z.string().trim().max(90).optional(),
-  kicker: z.string().trim().max(60).optional(),
-  transitionNote: z.string().trim().max(320).optional(),
-  articleUids: z.array(SafeIdSchema).max(10).default([]),
-  quoteText: z.string().trim().max(360).optional(),
-  quoteAttribution: z.string().trim().max(120).optional(),
-  frogComment: z.string().trim().max(360).optional(),
-  accent: z.enum(['crimson', 'navy', 'ochre', 'indigo', 'forest']).optional(),
-  columns: z.union([z.literal(1), z.literal(2)]).optional(),
-  spotKind: SpotIllustrationKindSchema.optional(),
-});
-export type EditorialBlock = z.infer<typeof EditorialBlockSchema>;
 
 export const EditionPlanSchema = z.object({
   editionId: SafeIdSchema,
@@ -141,14 +113,14 @@ export const EditionPlanSchema = z.object({
   publishedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD'),
   exploreDurationLabel: z.string().trim().min(1).max(40),
   weatherLine: z.string().trim().max(60).default('微晴 · 宜读慢报'),
-  personaName: z.string().trim().min(1).max(40).default('治愈系小旅人'),
+  personaName: z.string().trim().max(40).default('治愈系小旅人'),
   frogEditorNote: z.string().trim().min(10).max(480),
   leadArticle: EditionArticleSchema,
   briefItems: z.array(EditionArticleSchema).max(6).default([]),
   featureArticles: z.array(EditionArticleSchema).max(18).default([]),
   treasurePick: EditionArticleSchema.optional(),
-  /** Optional agent-authored modular layout sequence overriding fixed inner-page layouts */
-  blocks: z.array(EditorialBlockSchema).max(20).optional(),
+  /** Legacy compatibility for persisted SQLite plans prior to unified atomic-flow layout */
+  blocks: z.array(z.unknown()).max(20).optional(),
   editorialRationale: z.string().trim().max(400).optional(),
 });
 export type EditionPlan = z.infer<typeof EditionPlanSchema>;
@@ -238,6 +210,8 @@ export const PdfQaReportSchema = z.object({
   horizontalOverflow: z.boolean(),
   verticalOverflow: z.boolean().default(false),
   autoCompactedSheets: z.number().int().nonnegative().default(0),
+  sparseSheets: z.number().int().nonnegative().optional(),
+  pageFillRatios: z.array(z.number()).optional(),
   brokenImagesCount: z.number().int().nonnegative(),
   brokenImagesHidden: z.number().int().nonnegative(),
   invalidLinks: z.array(z.string()),

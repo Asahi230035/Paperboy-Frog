@@ -2,48 +2,45 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   EditionPlanSchema,
+  resolveMediaSlot,
   validateEditionPlanBindings,
   type EditionPlan,
 } from '../src/shared/edition';
-import {
-  paginateArticlesByWeight,
-  paginateEditorialBlocks,
-} from '../src/worker/publisher/pagination';
+import { packFlowUnitsBestFit, paginateArticlesByWeight } from '../src/worker/publisher/pagination';
 import { renderEditionHtml } from '../src/worker/publisher/renderEditionHtml';
 
 const ASSETS_DIR = join(process.cwd(), 'assets');
 
-function buildModularTestPlan(
+function buildUnifiedTestPlan(
   themeId: 'classic_newspaper' | 'frog_zine' | 'anime_zine',
 ): EditionPlan {
   return EditionPlanSchema.parse({
-    editionId: `ed_mod_${themeId}`,
+    editionId: `ed_flow_${themeId}`,
     issueNo: 18,
     issueType: themeId === 'classic_newspaper' ? 'newspaper' : 'magazine',
     themeId,
     language: 'zh',
     title: '轻量化青蛙 Agent 特辑',
-    subtitle: '打破死板编排，以模块化版面块自由重组纸质阅读节奏',
+    subtitle: '以真实 DOM 测量装箱与分级深写重塑纸质阅读节奏',
     topicBanner: '轻量化 Agent 与独立出版',
     publishedDate: '2026-11-27',
     exploreDurationLabel: '5m',
     weatherLine: '微晴 · 宜读慢报',
     personaName: '治愈系小旅人',
     frogEditorNote:
-      '呱，这期我们试着用全新的模块化积木来排整份刊物：有双源整合头题、有横评对比栏，还有案头金句墙与桌角随笔。',
+      '呱，这期我们用统一的原子流模板配合离屏真实高度测量来排版，让每一页都自然饱满不留大片空白。',
     leadArticle: {
       itemUid: 'art_lead_syn',
       sourceUids: ['raw_u1', 'raw_u2'],
       eyebrow: '整合头题',
-      title: '当桌面小青蛙学会自主规划版面',
-      deck: '从硬编码流水线迈向轻量化工具自治与多源深度整合',
+      title: '当桌面小青蛙学会自主规划采风与真高装箱',
+      deck: '从双轨硬编码迈向统一原子流与离屏 DOM 精确测量',
       paragraphs: [
-        '第一段详述轻量化 ReAct 循环如何让小青蛙根据实时检索结果决定是否追加搜索与深读原文，彻底摆脱单一线性管道的僵化限制。',
-        '第二段展示经过像素尺寸探测与比例裁剪后的高清配图如何与模块化组件协同，在 A4 纸面上保持印刷级留白与呼吸感。',
+        '第一段详述阶段一 ReAct 采风官如何自主多轮检索与深读原文，优先确保饱满正文素材进入深写池，彻底告别短摘要硬充头题的空洞感。',
+        '第二段展示经过清晰度分级与自然比例适配的高清配图如何与原子流容器协同，在 A4 纸面上保持印刷级留白与呼吸感。',
       ],
-      highlights: ['支持多源合并撰写专题', '真实像素尺寸探测与防断图内联'],
+      highlights: ['支持多源合并撰写专题', '清晰度分级与自然纵横比防裁切'],
       frogTake: '呱，版面像荷叶一样舒展开了！',
-      layoutVariant: 'hero',
       tags: ['Agent', '排版'],
       evidenceLevel: 'full_content',
       sources: [
@@ -59,9 +56,8 @@ function buildModularTestPlan(
         sourceUids: ['raw_u3'],
         eyebrow: '简讯',
         title: '本地离线 PDF 渲染质量再升级',
-        paragraphs: ['通过离屏 DOM 密度自适应与图片内联，离线打开同样清晰稳定。'],
+        paragraphs: ['通过离屏 DOM 真实测量装箱与图片内联，离线打开同样清晰稳定。'],
         frogTake: '呱，断网也能安心翻报。',
-        layoutVariant: 'compact',
         tags: ['PDF'],
         evidenceLevel: 'snippet',
         sources: [{ platform: 'Web', url: 'https://example.com/u3', label: '阅读原文' }],
@@ -76,10 +72,9 @@ function buildModularTestPlan(
         title: '原生工具循环 vs 重型编排框架实测',
         paragraphs: [
           '在本地桌面宠物场景中，轻量原生循环不仅启动速度更快，而且能够精准对接步数与 Token 熔断机制。',
+          '同时将正文撰写收口为统一标准批处理与单篇定向修补闭环，避免了长对话上下文膨胀与截断风险。',
         ],
-        highlights: ['零外部框架膨胀', '全模型 JSON 降级兼容'],
         frogTake: '呱，小身材也有大智慧。',
-        layoutVariant: 'feature',
         tags: ['Architecture'],
         evidenceLevel: 'full_content',
         sources: [{ platform: 'Blog', url: 'https://example.com/u4', label: '阅读原文' }],
@@ -99,53 +94,12 @@ function buildModularTestPlan(
       media: [],
       spotKind: 'treasure',
     },
-    blocks: [
-      {
-        id: 'blk_compare_1',
-        kind: 'comparison_panel',
-        kicker: '横评对照',
-        heading: '架构选型观察室',
-        transitionNote: '呱，先来看看轻量化路线和传统重框架的直观差异。',
-        articleUids: ['raw_u4'],
-      },
-      {
-        id: 'blk_quote_1',
-        kind: 'quote_callout',
-        heading: '案头金句',
-        quoteText: '让内容决定版面，而不是让版面裁切内容。',
-        quoteAttribution: 'Paperboy Frog 编集部',
-        frogComment: '呱，这句话值得贴在打字机旁边。',
-        spotKind: 'creative',
-        articleUids: [],
-      },
-      {
-        id: 'blk_wire_1',
-        kind: 'brief_wire',
-        heading: '电讯速览',
-        articleUids: ['raw_u3'],
-      },
-      {
-        id: 'blk_frog_1',
-        kind: 'frog_column',
-        heading: '桌角青蛙手记',
-        frogComment: '呱，明天还想逛什么方向？点开气泡跟我闲聊两句就能记下来。',
-        spotKind: 'book',
-        articleUids: [],
-      },
-      {
-        id: 'blk_treasure_1',
-        kind: 'treasure_corner',
-        heading: '青蛙拾遗角',
-        articleUids: ['raw_u5'],
-        spotKind: 'treasure',
-      },
-    ],
   });
 }
 
-describe('Modular Editorial Blocks & Multi-Theme Adaptation', () => {
+describe('Unified Atomic-Flow Layout, Best-Fit Gap-Filling & Adaptive Media', () => {
   it('validates multi-source synthesized articles against allowed pool', () => {
-    const plan = buildModularTestPlan('frog_zine');
+    const plan = buildUnifiedTestPlan('frog_zine');
     const pool = [
       {
         uid: 'raw_u1',
@@ -170,39 +124,37 @@ describe('Modular Editorial Blocks & Multi-Theme Adaptation', () => {
     expect(check.errors).toEqual([]);
   });
 
-  it('paginates modular blocks across balanced A4 pages without dropping blocks', () => {
-    const plan = buildModularTestPlan('classic_newspaper');
-    const articleMap = new Map([
-      [plan.leadArticle.itemUid, plan.leadArticle],
-      ...plan.briefItems.map((a) => [a.itemUid, a] as const),
-      ...plan.featureArticles.map((a) => [a.itemUid, a] as const),
-      ...(plan.treasurePick ? [[plan.treasurePick.itemUid, plan.treasurePick] as const] : []),
-    ]);
+  it('packs atomic flow units with Best-Fit gap-filling to eliminate 30% bottom whitespace', () => {
+    const units = [
+      { id: 'lead', height: 560, gapFiller: false },
+      { id: 'feature_pair_1', height: 480, gapFiller: false }, // too tall for page 1 (560+12+480=1052 > 940)
+      { id: 'wire_pair_1', height: 220, gapFiller: true }, // fits cleanly into page 1's remaining 368px gap!
+      { id: 'treasure_1', height: 180, gapFiller: true }, // fits cleanly into page 2!
+    ];
 
-    const pages = paginateEditorialBlocks(plan.blocks!, articleMap, 650);
-    expect(pages.length).toBeGreaterThanOrEqual(2);
-    const totalBlocks = pages.reduce((acc, p) => acc + p.length, 0);
-    expect(totalBlocks).toBe(plan.blocks!.length);
+    const pages = packFlowUnitsBestFit(units, 940, 12);
+    expect(pages).toHaveLength(2);
+    expect(pages[0]!.map((u) => u.id)).toEqual(['lead', 'wire_pair_1']);
+    expect(pages[1]!.map((u) => u.id)).toEqual(['feature_pair_1', 'treasure_1']);
   });
 
-  it('renders modular blocks cleanly across all 3 flagship themes with zero scripts', () => {
+  it('renders unified atomic-flow markup across all 3 flagship themes with zero scripts and colophon bank', () => {
     for (const themeId of ['classic_newspaper', 'frog_zine', 'anime_zine'] as const) {
-      const plan = buildModularTestPlan(themeId);
+      const plan = buildUnifiedTestPlan(themeId);
       const html = renderEditionHtml(plan, ASSETS_DIR);
 
       expect(html).not.toMatch(/<script[\s>]/i);
-      expect(html).toContain('mod-page-stack');
-      expect(html).toContain('mod-compare-wrap');
-      expect(html).toContain('mod-quote-box');
-      expect(html).toContain('mod-frog-column');
-      expect(html).toContain('mod-treasure-card');
-      expect(html).toContain('让内容决定版面');
+      expect(html).toContain('data-sheet-role="flow"');
+      expect(html).toContain('class="flow-sheet-body"');
+      expect(html).toContain('data-flow-unit=');
+      expect(html).toContain('data-page-counter=');
+      expect(html).toContain('data-tail-colophon="true"');
       expect(html).toContain('paperboyfrog://feedback');
     }
   });
 
   it('packs 6 medium/short articles tightly via 2-column pagination without 1-card orphan pages', () => {
-    const base = buildModularTestPlan('anime_zine').briefItems[0]!;
+    const base = buildUnifiedTestPlan('anime_zine').briefItems[0]!;
     const sixArticles = Array.from({ length: 6 }, (_, i) => ({
       ...base,
       itemUid: `short_${i + 1}`,
@@ -217,14 +169,15 @@ describe('Modular Editorial Blocks & Multi-Theme Adaptation', () => {
     expect(pages.every((p) => p.length >= 2)).toBe(true);
   });
 
-  it('uses stacked 2-column hero layout for landscape photo + long lead copy to avoid right-column whitespace', () => {
-    const plan = buildModularTestPlan('anime_zine');
+  it('uses stacked 2-column hero layout for landscape photo + long lead copy and adapts frog_zine portrait cover', () => {
+    const plan = buildUnifiedTestPlan('anime_zine');
     plan.leadArticle.media = [
       {
         url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
         width: 1280,
         height: 720,
         caption: '16:9 现场横图',
+        tier: 'editorial',
       },
     ];
     plan.leadArticle.paragraphs = [
@@ -240,16 +193,18 @@ describe('Modular Editorial Blocks & Multi-Theme Adaptation', () => {
     const zineHtml = renderEditionHtml({ ...plan, themeId: 'frog_zine' }, ASSETS_DIR);
     expect(zineHtml).toContain('hero-stacked');
     expect(zineHtml).toContain('zine-two-col-body');
+    expect(zineHtml).toContain('class="cover-photo-plate"');
   });
 
-  it('uses stacked 2-column hero layout for portrait photo + long lead copy without empty split wrapper', () => {
-    const plan = buildModularTestPlan('frog_zine');
+  it('adapts frog_zine cover cleanly for portrait posters and skips blurry thumbnail-tier images on cover', () => {
+    const plan = buildUnifiedTestPlan('frog_zine');
     plan.leadArticle.media = [
       {
         url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
         width: 600,
         height: 900,
         caption: '3:4 角色竖版立绘',
+        tier: 'editorial',
       },
     ];
     plan.leadArticle.paragraphs = [
@@ -259,17 +214,25 @@ describe('Modular Editorial Blocks & Multi-Theme Adaptation', () => {
     ];
 
     const zineHtml = renderEditionHtml(plan, ASSETS_DIR);
+    expect(zineHtml).toContain('cover-photo-plate is-portrait');
     expect(zineHtml).toContain('hero-stacked');
     expect(zineHtml).toContain('portrait-media');
     expect(zineHtml).toContain('zine-two-col-body');
-    // Standalone hero media must NOT wrap a portrait image inside an empty 96px side-split grid
-    expect(zineHtml).not.toContain(
-      '<div class="zine-split-portrait"><figure class="media-figure media-portrait zine-media"><div class="media-frame"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=" alt="3:4 角色竖版立绘"/></div></figure><div></div></div>',
-    );
 
-    const animeHtml = renderEditionHtml({ ...plan, themeId: 'anime_zine' }, ASSETS_DIR);
-    expect(animeHtml).toContain('hero-stacked');
-    expect(animeHtml).toContain('portrait-media');
-    expect(animeHtml).toContain('hero-two-col-body');
+    // Thumbnail-tier image (<480px) must NOT be blown up onto the cover and must route to compact square slot
+    const thumbPlan = buildUnifiedTestPlan('frog_zine');
+    thumbPlan.leadArticle.media = [
+      {
+        url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+        width: 360,
+        height: 220,
+        caption: 'Small thumbnail',
+        tier: 'thumbnail',
+      },
+    ];
+    expect(resolveMediaSlot(thumbPlan.leadArticle.media)).toBe('square');
+    const thumbHtml = renderEditionHtml(thumbPlan, ASSETS_DIR);
+    expect(thumbHtml).toContain('class="cover-typo-plate"');
+    expect(thumbHtml).not.toContain('class="cover-photo-plate"');
   });
 });

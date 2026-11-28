@@ -1,4 +1,9 @@
-import type { MediaAsset, MediaSlotLayout, SpotIllustrationKind } from '@shared/edition';
+import type {
+  MediaAsset,
+  MediaSlotLayout,
+  MediaTier,
+  SpotIllustrationKind,
+} from '@shared/edition';
 import { isPublicHttpUrl } from '../connectors/base';
 
 export type TargetImageSlot = 'auto' | 'landscape' | 'portrait' | 'square';
@@ -31,6 +36,7 @@ export type ImageTransformFn = (
 export interface ProcessedImageAsset extends MediaAsset {
   sourceUrl: string;
   slot: Exclude<MediaSlotLayout, 'none' | 'gallery_2'>;
+  tier: MediaTier;
   inlined: boolean;
   byteLength: number;
   qualityScore: number;
@@ -57,8 +63,14 @@ export interface ProcessImageOptions {
 
 const MAX_DOWNLOAD_BYTES = 6 * 1024 * 1024; // 6 MB raw download cap
 const MAX_FALLBACK_INLINE_BYTES = 700 * 1024; // 700 KB pure-TS data-URI safety cap
-const MIN_IMAGE_WIDTH = 220;
-const MIN_IMAGE_HEIGHT = 140;
+const MIN_IMAGE_WIDTH = 320;
+const MIN_IMAGE_HEIGHT = 180;
+const EDITORIAL_MIN_WIDTH = 480;
+const EDITORIAL_MIN_HEIGHT = 240;
+
+export function classifyImageTier(width: number, height: number): MediaTier {
+  return width >= EDITORIAL_MIN_WIDTH && height >= EDITORIAL_MIN_HEIGHT ? 'editorial' : 'thumbnail';
+}
 
 /**
  * Pure TypeScript binary header parser for PNG, JPEG, GIF, and WebP (VP8 / VP8L / VP8X).
@@ -190,28 +202,39 @@ export function inferSlotFromDimensions(
 export function scoreImageQuality(
   info: ProbedImageInfo,
   candidate: ProcessImageCandidateInput,
-): { acceptable: boolean; score: number; reason?: string } {
+): { acceptable: boolean; score: number; tier: MediaTier; reason?: string } {
   const { width, height } = info;
   if (width < MIN_IMAGE_WIDTH || height < MIN_IMAGE_HEIGHT) {
-    return { acceptable: false, score: 0, reason: `too_small (${width}x${height})` };
+    return {
+      acceptable: false,
+      score: 0,
+      tier: 'thumbnail',
+      reason: `too_small (${width}x${height})`,
+    };
   }
 
   const ratio = width / height;
-  if (ratio > 4.2 || ratio < 0.25) {
-    return { acceptable: false, score: 0, reason: `extreme_aspect_ratio (${ratio.toFixed(2)})` };
+  if (ratio > 3.6 || ratio < 0.32) {
+    return {
+      acceptable: false,
+      score: 0,
+      tier: 'thumbnail',
+      reason: `extreme_aspect_ratio (${ratio.toFixed(2)})`,
+    };
   }
 
-  let score = 50;
+  const tier = classifyImageTier(width, height);
+  let score = tier === 'editorial' ? 60 : 38;
   const megapixels = (width * height) / 1_000_000;
-  if (width >= 800 && height >= 450) score += 24;
-  else if (width >= 500 && height >= 300) score += 14;
-  if (megapixels >= 0.35 && megapixels <= 8) score += 10;
+  if (width >= 900 && height >= 500) score += 22;
+  else if (width >= 600 && height >= 360) score += 14;
+  if (megapixels >= 0.35 && megapixels <= 8) score += 8;
 
-  if (candidate.source === 'og') score += 8;
-  if (candidate.caption || candidate.alt) score += 6;
+  if (candidate.source === 'og') score += 6;
+  if (candidate.caption || candidate.alt) score += 5;
   if (info.mimeType === 'image/gif') score -= 18; // avoid animated meme gifs unless only option
 
-  return { acceptable: true, score: Math.max(0, Math.min(100, score)) };
+  return { acceptable: true, score: Math.max(0, Math.min(100, score)), tier };
 }
 
 async function downloadImageBytes(
@@ -301,6 +324,7 @@ export async function processImageCandidates(
     bytes: Uint8Array;
     info: ProbedImageInfo;
     score: number;
+    tier: MediaTier;
   }> = [];
 
   await Promise.all(
@@ -323,7 +347,7 @@ export async function processImageCandidates(
         return;
       }
 
-      inspected.push({ candidate, bytes, info, score: verdict.score });
+      inspected.push({ candidate, bytes, info, score: verdict.score, tier: verdict.tier });
     }),
   );
 
@@ -342,7 +366,7 @@ export async function processImageCandidates(
       (item.candidate.caption ?? item.candidate.alt)?.trim().slice(0, 180) || undefined;
     const rawBase64 = Buffer.from(item.bytes).toString('base64');
 
-    // Prefer main-process Electron nativeImage true crop + resize + JPEG compression when available
+    // Prefer main-process Electron nativeImage natural-aspect resize + extreme-ratio guard + JPEG compression
     if (options.transformImage) {
       try {
         const transformed = await options.transformImage({
@@ -353,13 +377,17 @@ export async function processImageCandidates(
           quality,
         });
         if (transformed && transformed.dataUri.startsWith('data:image/')) {
+          const finalTier = classifyImageTier(transformed.width, transformed.height);
+          const finalSlot =
+            finalTier === 'thumbnail' && resolvedSlot === 'landscape' ? 'square' : resolvedSlot;
           processed.push({
             url: transformed.dataUri,
             sourceUrl: item.candidate.url,
             width: transformed.width,
             height: transformed.height,
             caption,
-            slot: resolvedSlot,
+            slot: finalSlot,
+            tier: finalTier,
             inlined: true,
             byteLength: transformed.byteLength,
             qualityScore: item.score,
@@ -376,6 +404,8 @@ export async function processImageCandidates(
     const finalUrl = shouldInline
       ? `data:${item.info.mimeType};base64,${rawBase64}`
       : item.candidate.url;
+    const finalSlot =
+      item.tier === 'thumbnail' && resolvedSlot === 'landscape' ? 'square' : resolvedSlot;
 
     processed.push({
       url: finalUrl,
@@ -383,7 +413,8 @@ export async function processImageCandidates(
       width: item.info.width,
       height: item.info.height,
       caption,
-      slot: resolvedSlot,
+      slot: finalSlot,
+      tier: item.tier,
       inlined: shouldInline,
       byteLength: item.bytes.byteLength,
       qualityScore: item.score,

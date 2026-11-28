@@ -1,8 +1,8 @@
-import { resolveMediaSlot, type EditionArticle, type EditorialBlock } from '@shared/edition';
+import { resolveMediaSlot, type EditionArticle } from '@shared/edition';
 
 /**
  * Computes visual horizontal length accounting for full-width CJK glyphs (~1.8x Latin width)
- * so Chinese and English articles receive accurate vertical line-wrap weight estimates.
+ * so Chinese and English articles receive balanced estimates for static HTML fallback layout.
  */
 export function visualCharUnits(text: string): number {
   const cjk = (text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length;
@@ -10,8 +10,8 @@ export function visualCharUnits(text: string): number {
 }
 
 /**
- * Estimates the vertical print height weight of an editorial article in single-column A4 units
- * (where ~940 units ≈ one comfortable column height on an A4 page, leaving clean breathing room).
+ * Lightweight static height estimate used only for initial HTML grouping (real A4 pagination
+ * and gap-filling are executed against measured Chromium DOM heights inside pdfRenderer.ts).
  */
 export function estimateArticleWeight(article: EditionArticle): number {
   const titleUnits = visualCharUnits(article.title);
@@ -26,7 +26,7 @@ export function estimateArticleWeight(article: EditionArticle): number {
   const mediaSlot = resolveMediaSlot(article.media);
 
   const mediaWeight =
-    mediaSlot === 'none' ? 0 : mediaSlot === 'landscape' || mediaSlot === 'gallery_2' ? 185 : 120;
+    mediaSlot === 'none' ? 0 : mediaSlot === 'landscape' || mediaSlot === 'gallery_2' ? 185 : 125;
 
   return Math.round(
     95 +
@@ -41,13 +41,68 @@ export function estimateArticleWeight(article: EditionArticle): number {
 }
 
 /**
- * Packs articles into 2-column A4 pages based on balanced column heights (tracking left & right
- * column loads independently rather than summing linearly as a single column), preventing short
- * articles from needlessly spawning lonely 1-card pages while keeping pages overflow-free.
+ * Pure Best-Fit gap-filling bin packer shared by tests and mirrored in Chromium's DOM paginator.
+ * Preserves primary reading order while allowing compact gap-fillers (brief wires, treasure picks)
+ * to slot into bottom page headroom rather than leaving 25%-40% whitespace.
+ */
+export interface PackableUnit {
+  id: string;
+  height: number;
+  gapFiller?: boolean;
+}
+
+export function packFlowUnitsBestFit<T extends PackableUnit>(
+  units: readonly T[],
+  maxPageHeight: number,
+  gapPx = 12,
+): T[][] {
+  if (units.length === 0) return [];
+  const remaining = [...units];
+  const pages: T[][] = [];
+
+  while (remaining.length > 0) {
+    const page: T[] = [];
+    let used = 0;
+
+    // Always place the next primary unit on a fresh page
+    const first = remaining.shift()!;
+    page.push(first);
+    used = first.height;
+
+    while (remaining.length > 0) {
+      const next = remaining[0]!;
+      if (used + gapPx + next.height <= maxPageHeight) {
+        page.push(remaining.shift()!);
+        used += gapPx + next.height;
+        continue;
+      }
+
+      // Primary unit didn't fit — scan ahead for a gap-filler that fits cleanly into remaining space
+      const fillerIdx = remaining.findIndex(
+        (cand) => Boolean(cand.gapFiller) && used + gapPx + cand.height <= maxPageHeight,
+      );
+      if (fillerIdx >= 0) {
+        const [filler] = remaining.splice(fillerIdx, 1);
+        page.push(filler!);
+        used += gapPx + filler!.height;
+      } else {
+        break;
+      }
+    }
+
+    pages.push(page);
+  }
+
+  return pages;
+}
+
+/**
+ * Static fallback 2-column article grouper for standalone HTML preview & unit tests
+ * (overridden by exact Chromium DOM measurement during PDF printing).
  */
 export function paginateArticlesByWeight(
   articles: readonly EditionArticle[],
-  maxColumnWeight = 860,
+  maxColumnWeight = 900,
   maxItemsPerPage = 6,
 ): EditionArticle[][] {
   if (articles.length === 0) return [];
@@ -84,7 +139,6 @@ export function paginateArticlesByWeight(
     pages.push({ items: currentItems, left: leftWeight, right: rightWeight });
   }
 
-  // Prevent a tiny lonely 1-article orphan tail page when the preceding page still has headroom
   if (pages.length >= 2) {
     const last = pages[pages.length - 1]!;
     const prev = pages[pages.length - 2]!;
@@ -102,152 +156,12 @@ export function paginateArticlesByWeight(
 }
 
 /**
- * Estimates the vertical print height weight of a modular EditorialBlock on an A4 sheet.
- */
-export function estimateBlockWeight(
-  block: EditorialBlock,
-  articleByUid: ReadonlyMap<string, EditionArticle>,
-): number {
-  const headerWeight =
-    (block.heading ? 38 : 0) +
-    (block.transitionNote ? 26 + visualCharUnits(block.transitionNote) * 0.32 : 0);
-
-  if (block.kind === 'quote_callout') {
-    const qUnits =
-      visualCharUnits(block.quoteText ?? '') + visualCharUnits(block.frogComment ?? '');
-    return Math.round(120 + headerWeight + qUnits * 0.4);
-  }
-
-  if (block.kind === 'frog_column') {
-    const cUnits = visualCharUnits(block.frogComment ?? '');
-    return Math.round(115 + headerWeight + cUnits * 0.4);
-  }
-
-  const resolvedArticles = block.articleUids
-    .map((uid) => articleByUid.get(uid))
-    .filter((a): a is EditionArticle => Boolean(a));
-
-  if (resolvedArticles.length === 0) {
-    return Math.max(90, Math.round(80 + headerWeight));
-  }
-
-  const weights = resolvedArticles.map((art) => estimateArticleWeight(art));
-  const useTwoCols =
-    block.columns === 2 ||
-    (block.columns === undefined &&
-      resolvedArticles.length >= 2 &&
-      (block.kind === 'feature_spread' ||
-        block.kind === 'comparison_panel' ||
-        block.kind === 'brief_wire'));
-
-  if (block.kind === 'brief_wire') {
-    const compactWeights = weights.map((w) => Math.min(w, 240));
-    if (useTwoCols) {
-      let rowSum = 0;
-      for (let i = 0; i < compactWeights.length; i += 2) {
-        rowSum += Math.max(compactWeights[i] ?? 0, compactWeights[i + 1] ?? 0);
-      }
-      return Math.round(68 + headerWeight + rowSum * 0.86);
-    }
-    return Math.round(68 + headerWeight + compactWeights.reduce((a, b) => a + b, 0) * 0.78);
-  }
-
-  if (useTwoCols) {
-    let rowSum = 0;
-    for (let i = 0; i < weights.length; i += 2) {
-      rowSum += Math.max(weights[i] ?? 0, weights[i + 1] ?? 0);
-    }
-    return Math.round(52 + headerWeight + rowSum * 0.88);
-  }
-
-  const total = weights.reduce((acc, w) => acc + w, 0);
-  return Math.round(50 + headerWeight + total * 0.82);
-}
-
-/**
- * Packs modular EditorialBlocks onto A4 pages by visual height weight, automatically splitting
- * large multi-article blocks and avoiding lonely tiny tail pages.
- */
-export function paginateEditorialBlocks(
-  blocks: readonly EditorialBlock[],
-  articleByUid: ReadonlyMap<string, EditionArticle>,
-  maxPageWeight = 880,
-): EditorialBlock[][] {
-  if (blocks.length === 0) return [];
-
-  const normalized: EditorialBlock[] = [];
-  for (const block of blocks) {
-    const weight = estimateBlockWeight(block, articleByUid);
-    if (
-      weight > maxPageWeight &&
-      block.articleUids.length > 2 &&
-      (block.kind === 'feature_spread' ||
-        block.kind === 'comparison_panel' ||
-        block.kind === 'brief_wire')
-    ) {
-      const chunkSize = block.kind === 'brief_wire' ? 4 : 2;
-      for (let i = 0; i < block.articleUids.length; i += chunkSize) {
-        normalized.push({
-          ...block,
-          id: i === 0 ? block.id : `${block.id}_p${Math.floor(i / chunkSize) + 1}`,
-          heading: i === 0 ? block.heading : block.heading ? `${block.heading} (Cont.)` : undefined,
-          transitionNote: i === 0 ? block.transitionNote : undefined,
-          articleUids: block.articleUids.slice(i, i + chunkSize),
-        });
-      }
-    } else {
-      normalized.push(block);
-    }
-  }
-
-  const pages: Array<{ blocks: EditorialBlock[]; weight: number }> = [];
-  let currentPage: EditorialBlock[] = [];
-  let currentWeight = 0;
-
-  for (const block of normalized) {
-    const weight = estimateBlockWeight(block, articleByUid);
-    const exceedsWeight = currentPage.length > 0 && currentWeight + weight > maxPageWeight;
-    const exceedsBlocks = currentPage.length >= 4;
-
-    if (exceedsWeight || exceedsBlocks) {
-      pages.push({ blocks: currentPage, weight: currentWeight });
-      currentPage = [block];
-      currentWeight = weight;
-    } else {
-      currentPage.push(block);
-      currentWeight += weight;
-    }
-  }
-
-  if (currentPage.length > 0) {
-    pages.push({ blocks: currentPage, weight: currentWeight });
-  }
-
-  // Fold a tiny lonely trailing block onto the previous page when comfortably within margin
-  if (pages.length >= 2) {
-    const last = pages[pages.length - 1]!;
-    const prev = pages[pages.length - 2]!;
-    if (
-      last.blocks.length === 1 &&
-      last.weight <= 240 &&
-      prev.blocks.length < 4 &&
-      prev.weight + last.weight <= maxPageWeight * 1.1
-    ) {
-      prev.blocks.push(last.blocks[0]!);
-      pages.pop();
-    }
-  }
-
-  return pages.map((p) => p.blocks);
-}
-
-/**
- * Selects how many right-column briefs safely fit on Page 1 of THE FROG POST without spilling
- * downward into the bottom editorial band, overflowing excess briefs cleanly onto Page 2+.
+ * Splits right-column front-page briefs for THE FROG POST so Page 1 stays balanced without crowding,
+ * sending excess briefs cleanly into the inner flow queue.
  */
 export function splitFrontPageBriefs(
   briefs: readonly EditionArticle[],
-  maxColumnWeight = 520,
+  maxColumnWeight = 560,
   maxCount = 3,
 ): { frontBriefs: EditionArticle[]; overflowBriefs: EditionArticle[] } {
   const frontBriefs: EditionArticle[] = [];
@@ -272,4 +186,15 @@ export function splitFrontPageBriefs(
   }
 
   return { frontBriefs, overflowBriefs };
+}
+
+/**
+ * Chunks an array into clean rows of `size` (e.g. 2-column card pairs or wire pairs).
+ */
+export function chunkItems<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
 }
