@@ -36,11 +36,12 @@
   - 原创 96×96 动作画布、整数倍锐利缩放与逐像素 Alpha 精准鼠标穿透，空白区域零遮挡、不抢工作焦点。
   - 三段式状态机驱动待机演出（呼吸眨眼、沿桌边散步、桌角钓鱼钓彩蛋、抱膝打盹、翻看小报、深夜萤火虫、抱报待领与递出撒花），双击可触发摸头互动彩蛋。
   - 内置 Web Audio API 复古像素音效合成器，支持一键静音、分场景开关、夜间免打扰与外部音频覆写。
-- **双模式气泡交互 + 轻量化双 Agent 协作**
-  - **前台闲聊 Agent**：在 9-Slice 复古信纸气泡里支持日常闲聊、速读分享链接、读写偏好记忆，并能自然识别编报需求异步派单。
-  - **后台两段式编报 Agent**：先由 3 工具 ReAct 蓝图 Agent 自主多轮检索、换词补搜、合并多源同类报道并编排模块化版面，再交由 3 篇/批容错撰稿管线深度润色与反幻觉核验，兼顾自主思考与稳定出刊。
-- **三套出版级 A4 PDF 版式 + 页角一键反馈闭环**
-  - 内容 / 编辑 / 布局 / 主题四层解耦，支持简体中文与英文排版；按外部配图宽高比（横/竖/方/多图）自动分栏防切头，内置 4 档防溢出压缩与严格页码一致质检。
+- **双模式气泡交互：既能闲聊，也能一键派单出报**
+  - **闲聊模式**：在复古信纸气泡里陪你聊天、帮读发给它的网页链接、记下你的阅读喜好；聊天中只要说一句“帮我做一期关于 XX 的报/杂志”，它就会顺手把活交到后台，前台继续陪你聊。
+  - **编报模式**：后台会像一个小编辑部一样分三步把关——① 先多方搜资料、深读原文，确保素材够扎实；② 把有干货的内容写成饱满正篇，短消息自动归进简讯栏，写完还会自查字数和语言，不够充实就定向重写；③ 最后按真实排版高度装进 A4 纸印成 PDF。
+- **三套精致 A4 报纸/画报版式 + 自动防留白、防裁图**
+  - 支持中文和英文排版；自动过滤模糊小图，保留图片原本的好看比例（画报封面遇到竖版海报还会自动切竖版图文布局，不再硬切头）。
+  - 印制前会先量准每段文字和图片的真实高度再分页，空位会自动用简讯或卷尾索引补齐，告别大片留白和挤成蚂蚁字。
   - 每条内容附带真实原文外链与极克制的像素反馈印章（`paperboyfrog://feedback`）：在系统 PDF 阅读器里点一下「喜欢 / 少推」，桌角小青蛙实时蹦跳回应并同步更新长期记忆。
 - **内置三套性格包 + 自定义 YAML & 长期记忆手账**
   - 内置 **治愈系小旅人**、**毒舌拾荒老编**、**复古日系报童** 三套性格，支持在复古报社手账设置页在线定制或导入 `.yaml` 性格包。
@@ -52,11 +53,11 @@
 
 ```mermaid
 flowchart LR
-    A["1. 桌面小青蛙交互<br/>(引导编报 / 闲聊派单)"] --> B["2. 蓝图策划 Agent<br/>(多源探索 / 换词补搜 / 多源整合)"]
-    B --> C["3. 稳态撰稿与配图<br/>(分批 LLM 润色 / 终审核验 / 防盗链配图)"]
-    C --> D["4. 本地印刷与质检<br/>(TSX 排版 / 4 档防溢出 / A4 PDF)"]
-    D --> E["5. 抱报领取与反馈<br/>(点击落盘桌面 / PDF 印章回写记忆)"]
-    E -.->|"偏好进化"| B
+    A["1. 跟桌角小青蛙对话<br/>(日常闲聊 / 下达选题)"] --> B["2. 外出搜资料与深读<br/>(多源检索 / 换词补搜 / 读懂原文)"]
+    B --> C["3. 整理写稿与挑图<br/>(过滤模糊图 / 分批深写 / 不达标重写)"]
+    C --> D["4. 自动排版与印制<br/>(按实际高度分页 / 防留白 / 输出 A4 PDF)"]
+    D --> E["5. 抱报送达与盖章反馈<br/>(点击存到桌面 / 点印章记住偏好)"]
+    E -.->|"越读越懂你"| B
 ```
 
 ---
@@ -143,33 +144,32 @@ pnpm dev
 ```text
 paperboy-frog/
 ├── src/
-│   ├── shared/                 # 共享类型、Zod Schema、IPC 契约与 LLM 预设
-│   ├── main/                   # Electron 主进程（透明窗体 / 托盘 / 密钥加密 / 协议回调 / PDF 渲染与原子落盘）
-│   ├── preload/                # 受控 contextBridge 预加载桥接
-│   ├── worker/                 # 独立 Node.js 后台引擎（utilityProcess）
-│   │   ├── agent/              # 轻量化 ReAct 闲聊与两段式编报蓝图 Agent
-│   │   ├── connectors/         # 插件化公开数据源（新闻聚合 / GitHub / HN / arXiv / Steam / Bangumi / Reddit / RSS）
-│   │   ├── db/                 # node:sqlite + Drizzle ORM 本地持久化
-│   │   ├── dialogue/           # 引导式对话状态机与自然语言槽位提取
-│   │   ├── explorer/           # 统一采编执行管线、预算熔断、去重聚类与分批润色策展
-│   │   ├── llm/                # 多协议大模型客户端与协议辅助层（OpenAI 兼容 / Gemini / Anthropic）
-│   │   ├── media/              # 外部配图安全抓取、防盗链重试与宽高比路由
-│   │   ├── memory/             # 长期兴趣记忆与反馈权重管理
-│   │   ├── persona/            # YAML 性格加载与 Prompt 渲染
-│   │   ├── publisher/          # React/TSX 静态排版、字重分页与主题注册表
-│   │   └── scheduler/          # 探索任务调度与休眠补偿
-│   └── renderer/               # 桌面表现层
-│       ├── audio/              # Web Audio 复古像素音效合成器
-│       ├── pet/                # 整数倍像素 Canvas、HFSM 状态机与生活剧场粒子系统
-│       ├── bubble/             # 9-Slice 复古信纸气泡、邮票胶囊与悬停手账菜单
-│       └── settings/           # 复古报社手账设置主壳 + tabs/（5 个独立分栏组件）
+│   ├── shared/                 # 共享数据结构、通信协议、模型预设与 PDF 自动分页脚本
+│   ├── main/                   # Electron 主进程（桌宠窗口 / 系统托盘 / 密钥加密 / PDF 生成与保存）
+│   ├── preload/                # 主进程与界面的安全通信桥梁
+│   ├── worker/                 # 独立后台进程（负责搜资料、写稿和排版，不卡桌面）
+│   │   ├── agent/              # 闲聊助手与自动搜资料选稿助手
+│   │   ├── connectors/         # 公开信息源抓取（新闻 / GitHub / HN / arXiv / Steam / Bangumi / Reddit / RSS）
+│   │   ├── db/                 # 本地 SQLite 数据库
+│   │   ├── dialogue/           # 快捷引导编报对话流程
+│   │   ├── explorer/           # 采编主流程（去重、筛选、分批写稿与质量复检）
+│   │   ├── llm/                # 多家大模型接口适配（OpenAI 兼容 / Gemini / Anthropic）
+│   │   ├── media/              # 网页配图抓取、清晰度筛选与比例适配
+│   │   ├── memory/             # 长期阅读偏好与反馈记录
+│   │   ├── persona/            # 性格包 YAML 读取与口吻设置
+│   │   ├── publisher/          # 三套报刊/画报页面模板与排版组件
+│   │   └── scheduler/          # 定时出刊与离线补跑调度
+│   └── renderer/               # 桌面前端界面
+│       ├── audio/              # 复古像素音效合成
+│       ├── pet/                # 像素小青蛙动画与待机小剧场
+│       ├── bubble/             # 桌角气泡、快捷按钮与悬停菜单
+│       └── settings/           # 报社手账设置页（模型、记忆、性格、往期等分栏）
 ├── assets/
-│   ├── audio/                  # 可选自定义短音效覆写槽位（.wav / .ogg）
-│   ├── fonts/                  # 预留本地字体目录
+│   ├── audio/                  # 自定义音效替换目录（.wav / .ogg）
 │   ├── personas/               # 内置三套性格包 YAML
-│   ├── sprites/default-frog/   # 精细像素 Sprite Sheet、manifest.json 与色板
-│   ├── themes/                 # _shared/（共享打印基础与模块化样式）+ 3 套出版主题
-│   └── ui/                     # 9-Slice 边框、像素图标、性格立绘与系统托盘图标
+│   ├── sprites/default-frog/   # 小青蛙像素动作图集与配色
+│   ├── themes/                 # _shared/（通用打印与配图样式）+ 3 套报刊主题
+│   └── ui/                     # 气泡边框、像素图标、性格头像与托盘图标
 ├── build/                      # macOS (.icns) / Windows (.ico) 桌面打包应用图标
 ├── docs/                       # 产品、美术、技术与执行文档及 showcase/ 真实样刊 PDF
 ├── scripts/                    # 样刊批量渲染与 DOM/PDF 自动化质检脚本
@@ -183,7 +183,7 @@ paperboy-frog/
 - **自定义性格包**：在设置页「性格与交付」中可直接复制内置性格、在线编辑 YAML 或导入 `.yaml` 文件，字段规范见 [`assets/personas/gentle_traveler.yaml`](./assets/personas/gentle_traveler.yaml)。
 - **自定义像素音效**：将同名 `.wav` 或 `.ogg` 文件放入 [`assets/audio/`](./assets/audio/README.md) 即可覆盖对应内置合成音效。
 - **扩展刊物主题**：在 `assets/themes/extensions/` 新增样式与资产，并在 [`src/worker/publisher/themeRegistry.tsx`](./src/worker/publisher/themeRegistry.tsx) 注册即可接入排版管线。
-- **扩展数据源连接器**：实现 [`src/worker/connectors/base.ts`](./src/worker/connectors/base.ts) 中的 `BaseConnector` 接口并注册到连接器注册表（实验性平台连接器规范见 [`src/worker/connectors/experimental/README.md`](./src/worker/connectors/experimental/README.md)）。
+- **扩展数据源连接器**：实现 [`src/worker/connectors/base.ts`](./src/worker/connectors/base.ts) 中的 `BaseConnector` 接口并注册到连接器注册表即可接入统一采风流程。
 
 ---
 
