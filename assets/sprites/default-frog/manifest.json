@@ -1,7 +1,7 @@
 {
   "id": "default-frog",
   "name": "Paperboy Frog（青蛙送报员·默认皮肤）",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "cellWidth": 96,
   "cellHeight": 96,
   "pivot": {
@@ -13,7 +13,8 @@
   "sheets": {
     "core": "frog_core.png",
     "life": "frog_life.png",
-    "delivery": "frog_delivery.png"
+    "delivery": "frog_delivery.png",
+    "typing": "frog_typing.png"
   },
   "clips": {
     "idle_breathe": {
@@ -166,6 +167,59 @@
       "fps": 4,
       "loop": true,
       "minDurationMs": 8000
+    },
+    "type_enter": {
+      "sheet": "typing",
+      "row": 0,
+      "frames": 6,
+      "fps": 5,
+      "loop": false,
+      "next": "type_ready"
+    },
+    "type_ready": {
+      "sheet": "typing",
+      "row": 1,
+      "frames": 4,
+      "fps": 3,
+      "loop": true
+    },
+    "type_tap": {
+      "sheet": "typing",
+      "row": 2,
+      "frames": 4,
+      "fps": 8,
+      "loop": false,
+      "next": "type_ready"
+    },
+    "type_burst": {
+      "sheet": "typing",
+      "row": 3,
+      "frames": 4,
+      "fps": 10,
+      "loop": true
+    },
+    "type_return": {
+      "sheet": "typing",
+      "row": 4,
+      "frames": 4,
+      "fps": 8,
+      "loop": false,
+      "next": "type_ready"
+    },
+    "type_exit": {
+      "sheet": "typing",
+      "row": 5,
+      "frames": 6,
+      "fps": 6,
+      "loop": false,
+      "next": "idle_breathe"
+    },
+    "type_doze": {
+      "sheet": "typing",
+      "row": 6,
+      "frames": 4,
+      "fps": 2,
+      "loop": true
     }
   }
 }

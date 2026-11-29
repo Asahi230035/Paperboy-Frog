@@ -12,7 +12,9 @@ export type SoundEffectId =
   | 'fish_catch'
   | 'paper_rustle'
   | 'hop_land'
-  | 'frog_croak';
+  | 'frog_croak'
+  | 'type_clack'
+  | 'type_bell';
 
 export type SoundCategory = 'ui' | 'activity' | 'croak';
 
@@ -28,6 +30,8 @@ const EFFECT_CATEGORY: Record<SoundEffectId, SoundCategory> = {
   paper_rustle: 'activity',
   hop_land: 'activity',
   frog_croak: 'croak',
+  type_clack: 'activity',
+  type_bell: 'activity',
 };
 
 /**
@@ -459,6 +463,46 @@ export class PixelSoundManager {
           duration: 0.12,
           gainPeak: vol * 0.42,
           filterHz: 900,
+        });
+        break;
+      }
+
+      case 'type_clack': {
+        // Soft vintage mechanical typewriter keystroke tap (+-8% pitch jitter, never harsh)
+        const keyJitter = 1 + (Math.random() * 2 - 1) * 0.08;
+        this.noiseBurst(ctx, {
+          duration: 0.028,
+          gainPeak: vol * 0.28,
+          bandpassHz: 1950 * keyJitter,
+          q: 2.0,
+        });
+        this.tone(ctx, {
+          type: 'triangle',
+          freqStart: 270 * keyJitter,
+          freqEnd: 135 * keyJitter,
+          duration: 0.032,
+          gainPeak: vol * 0.25,
+          filterHz: 900,
+        });
+        break;
+      }
+
+      case 'type_bell': {
+        // Crisp warm brass carriage-return "DING!"
+        this.tone(ctx, {
+          type: 'sine',
+          freqStart: 1567.98,
+          duration: 0.26,
+          gainPeak: vol * 0.55,
+          filterHz: 3400,
+        });
+        this.tone(ctx, {
+          type: 'triangle',
+          freqStart: 2349.32,
+          startOffset: 0.012,
+          duration: 0.18,
+          gainPeak: vol * 0.26,
+          filterHz: 3600,
         });
         break;
       }

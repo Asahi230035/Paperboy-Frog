@@ -7,6 +7,7 @@ export interface TrayControllerOptions {
   assetsDir: string;
   initialAudioMuted?: boolean;
   onTogglePet: () => void;
+  onToggleTypingMode: () => void;
   onResetPetPosition: () => void;
   onToggleAudioMute: () => void;
   onToggleHoldPaperPreview: () => void;
@@ -59,6 +60,7 @@ export class TrayController {
   private latestHealth: EngineHealth | null = null;
   private hasReadyEdition = false;
   private audioMuted = false;
+  private typingMode = false;
 
   constructor(options: TrayControllerOptions) {
     this.options = options;
@@ -88,6 +90,12 @@ export class TrayController {
     this.rebuildMenu();
   }
 
+  setTypingMode(active: boolean): void {
+    if (this.typingMode === active) return;
+    this.typingMode = active;
+    this.rebuildMenu();
+  }
+
   destroy(): void {
     this.tray.destroy();
   }
@@ -107,6 +115,10 @@ export class TrayController {
       {
         label: '显示 / 隐藏桌面小青蛙',
         click: () => this.options.onTogglePet(),
+      },
+      {
+        label: this.typingMode ? '退出打字桌宠模式' : '开启打字桌宠模式',
+        click: () => this.options.onToggleTypingMode(),
       },
       {
         label: '重置小青蛙到桌角',

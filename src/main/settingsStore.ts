@@ -72,6 +72,10 @@ export class SettingsStore {
         ...this.cache.audio,
         ...(validatedPatch.audio ?? {}),
       },
+      typing: {
+        ...this.cache.typing,
+        ...(validatedPatch.typing ?? {}),
+      },
     });
     if (!merged.deliveryDir) {
       merged.deliveryDir = this.defaultDeliveryDir;

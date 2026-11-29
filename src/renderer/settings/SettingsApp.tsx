@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { LlmProviderPreset } from '@shared/llmPresets';
 import {
   AudioSettingsSchema,
+  TypingSettingsSchema,
   type AppSettings,
   type AudioSettings,
   type EditionSummary,
@@ -16,6 +17,9 @@ import {
   type PersonaSummary,
   type SearchProvider,
   type SecretStatus,
+  type TypingMonitorStatus,
+  type TypingSettings,
+  type TypingStats,
 } from '@shared/types';
 import { sharedSoundManager, type SoundEffectId } from '../audio/soundManager';
 import { getPaperboyApi } from '../services/ipcClient';
@@ -51,6 +55,9 @@ export function SettingsApp() {
   const [editingPersonaLabel, setEditingPersonaLabel] = useState('新建自定义性格包');
 
   const [audio, setAudio] = useState<AudioSettings>(() => AudioSettingsSchema.parse({}));
+  const [typing, setTyping] = useState<TypingSettings>(() => TypingSettingsSchema.parse({}));
+  const [typingStatus, setTypingStatus] = useState<TypingMonitorStatus | null>(null);
+  const [typingStats, setTypingStats] = useState<TypingStats | null>(null);
   const [presetId, setPresetId] = useState('openai');
   const [provider, setProvider] = useState<LlmProvider>('openai-compatible');
   const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1');
@@ -101,6 +108,8 @@ export function SettingsApp() {
       nextEditions,
       nextTasks,
       nextPersonas,
+      nextTypingStatus,
+      nextTypingStats,
     ] = await Promise.all([
       api.getEngineHealth(),
       api.getSettings(),
@@ -109,6 +118,8 @@ export function SettingsApp() {
       api.listEditions().catch(() => [] as EditionSummary[]),
       api.listTasks().catch(() => [] as ExploreTask[]),
       api.listPersonas().catch(() => [] as PersonaSummary[]),
+      api.getPetMode().catch(() => null),
+      api.getTypingStats().catch(() => null),
     ]);
     setHealth(nextHealth);
     setSettings(nextSettings);
@@ -117,9 +128,12 @@ export function SettingsApp() {
     setEditions(nextEditions);
     setTasks(nextTasks);
     setPersonas(nextPersonas);
+    setTypingStatus(nextTypingStatus);
+    setTypingStats(nextTypingStats);
 
     setPersonaId(nextSettings.personaId || 'gentle_traveler');
     setAudio(nextSettings.audio);
+    setTyping(nextSettings.typing);
     sharedSoundManager.updateSettings(nextSettings.audio);
     setPresetId(nextSettings.llm.presetId || 'openai');
     setProvider(nextSettings.llm.provider);
@@ -145,7 +159,12 @@ export function SettingsApp() {
       } else if (event.type === 'settings.changed') {
         setSettings(event.payload);
         setAudio(event.payload.audio);
+        setTyping(event.payload.typing);
         sharedSoundManager.updateSettings(event.payload.audio);
+      } else if (event.type === 'pet.mode') {
+        setTypingStatus(event.payload);
+      } else if (event.type === 'pet.typing_stats') {
+        setTypingStats(event.payload);
       } else if (event.type === 'persona.changed') {
         setPersonaId(event.payload.id);
         void refreshPersonas();
@@ -387,6 +406,62 @@ export function SettingsApp() {
     } catch (error) {
       setNotice(`保存音效设置失败：${error instanceof Error ? error.message : String(error)}`);
     }
+  };
+
+  const handleUpdateTypingPatch = async (patch: Partial<TypingSettings>) => {
+    const nextTyping: TypingSettings = { ...typing, ...patch };
+    setTyping(nextTyping);
+    try {
+      const updated = await getPaperboyApi().updateSettings({ typing: patch });
+      setSettings(updated);
+      setTyping(updated.typing);
+    } catch (error) {
+      setNotice(`保存打字陪伴设置失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const handleToggleTypingMode = async () => {
+    const nextMode = typingStatus?.mode === 'typing' ? 'companion' : 'typing';
+    try {
+      const status = await getPaperboyApi().setPetMode({
+        mode: nextMode,
+        promptAccessibility: nextMode === 'typing',
+      });
+      setTypingStatus(status);
+      setNotice(
+        status.mode === 'typing'
+          ? status.source === 'global'
+            ? '已开启打字桌宠模式（全局键盘实时同步中）。'
+            : '已开启打字桌宠模式（当前为节奏演示；开启系统辅助功能权限后将自动升级为全局同步）。'
+          : '已退出打字桌宠模式，小青蛙收起打字机回到日常待机。',
+      );
+    } catch (error) {
+      setNotice(`切换打字模式失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  };
+
+  const handleOpenAccessibilitySettings = async () => {
+    const res = await getPaperboyApi()
+      .openAccessibilitySettings()
+      .catch(() => ({ opened: false }));
+    if (res.opened) {
+      setNotice(
+        '已打开系统「隐私与安全性 → 辅助功能」，勾选 Paperboy Frog 后将自动切换为全局同步。',
+      );
+    } else {
+      setNotice('请在系统设置中开启「辅助功能」权限以启用全局键盘同步。');
+    }
+  };
+
+  const handleResetTypingStats = () => {
+    if (!window.confirm('确认清零永久累计的打字统计数据吗？（清零后无法恢复）')) {
+      return;
+    }
+    void runBusy(async () => {
+      const reset = await getPaperboyApi().resetTypingStats();
+      setTypingStats(reset);
+      setNotice('已清零永久打字统计数据。');
+    }, '重置打字统计失败');
   };
 
   const handlePreviewSound = (effect: SoundEffectId) => {
@@ -638,11 +713,18 @@ export function SettingsApp() {
       {activeTab === 'engine' && (
         <EngineTab
           audio={audio}
+          typing={typing}
+          typingStatus={typingStatus}
+          typingStats={typingStats}
           health={health}
           settings={settings}
           secretStatus={secretStatus}
           busy={busy}
           onUpdateAudioPatch={(patch) => void handleUpdateAudioPatch(patch)}
+          onUpdateTypingPatch={(patch) => void handleUpdateTypingPatch(patch)}
+          onToggleTypingMode={() => void handleToggleTypingMode()}
+          onOpenAccessibilitySettings={() => void handleOpenAccessibilitySettings()}
+          onResetTypingStats={handleResetTypingStats}
           onPreviewSound={handlePreviewSound}
           onResetPetPosition={() => void getPaperboyApi().resetPetPosition()}
           onRestartWorker={handleRestartWorker}

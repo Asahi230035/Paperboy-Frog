@@ -42,6 +42,11 @@ const paperboyApi: PaperboyBridgeApi = {
   movePetBy: (input) => ipcRenderer.invoke(IPC_CHANNELS.PET_MOVE_BY, input),
   getPetPlacement: () => ipcRenderer.invoke(IPC_CHANNELS.PET_GET_PLACEMENT),
   resetPetPosition: () => ipcRenderer.invoke(IPC_CHANNELS.PET_RESET_POSITION),
+  getPetMode: () => ipcRenderer.invoke(IPC_CHANNELS.PET_GET_MODE),
+  setPetMode: (input) => ipcRenderer.invoke(IPC_CHANNELS.PET_SET_MODE, input),
+  openAccessibilitySettings: () => ipcRenderer.invoke(IPC_CHANNELS.PET_OPEN_ACCESSIBILITY),
+  getTypingStats: () => ipcRenderer.invoke(IPC_CHANNELS.PET_GET_TYPING_STATS),
+  resetTypingStats: () => ipcRenderer.invoke(IPC_CHANNELS.PET_RESET_TYPING_STATS),
   openSettingsWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_SETTINGS),
   quitApp: () => ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT),
   onEvent: (listener: (event: WorkerEvent) => void) => {

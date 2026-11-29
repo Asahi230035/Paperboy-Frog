@@ -21,6 +21,8 @@ import { PetWindowController } from './petWindow';
 import { SecretStore } from './secretStore';
 import { SettingsStore } from './settingsStore';
 import { TrayController } from './tray';
+import { TypingMonitor } from './typingMonitor';
+import { TypingStatsStore } from './typingStatsStore';
 import { WorkerManager } from './workerManager';
 
 registerAssetProtocolScheme();
@@ -28,6 +30,8 @@ registerAssetProtocolScheme();
 let settingsWindow: BrowserWindow | null = null;
 let petWindowController: PetWindowController | null = null;
 let trayController: TrayController | null = null;
+let typingMonitor: TypingMonitor | null = null;
+let typingStatsStore: TypingStatsStore | null = null;
 let workerManager: WorkerManager | null = null;
 let isQuitting = false;
 let previewHoldPaper = false;
@@ -239,6 +243,9 @@ app.on('second-instance', (_event, commandLine) => {
 app.on('before-quit', (event) => {
   if (isQuitting) return;
   isQuitting = true;
+  typingMonitor?.dispose();
+  typingMonitor = null;
+  typingStatsStore?.flush();
   if (workerManager) {
     event.preventDefault();
     void workerManager
@@ -278,6 +285,57 @@ async function bootstrap(): Promise<void> {
   );
   const secretStore = new SecretStore(join(userDataDir, 'secrets.enc.json'), safeStorage);
   petWindowController = new PetWindowController();
+  typingStatsStore = new TypingStatsStore(join(userDataDir, 'typing_stats.json'), (stats) => {
+    broadcastEvent({
+      type: 'pet.typing_stats',
+      payload: stats,
+    });
+  });
+
+  const broadcastTypingStats = () => {
+    if (!typingStatsStore) return;
+    broadcastEvent({
+      type: 'pet.typing_stats',
+      payload: typingStatsStore.get(),
+    });
+  };
+
+  typingMonitor = new TypingMonitor({
+    getTileDisplayMode: () => settingsStore.get().typing.tileDisplayMode,
+    onKeystroke: (payload) => {
+      let enrichedPayload = payload;
+      if (!payload.demo && typingStatsStore) {
+        const stats = typingStatsStore.recordKeystroke({
+          kind: payload.kind,
+          kpm: payload.kpm,
+        });
+        enrichedPayload = {
+          ...payload,
+          totalKeystrokes: stats.totalKeystrokes,
+          todayKeystrokes: stats.todayKeystrokes,
+        };
+      }
+      // Privacy: send single keycap visual event ONLY to the pet window, never settings/worker
+      const petWin = petWindowController?.getWindow();
+      if (petWin && !petWin.isDestroyed()) {
+        petWin.webContents.send(IPC_CHANNELS.EVENT_PUSH, {
+          type: 'pet.typing',
+          payload: enrichedPayload,
+        } satisfies WorkerEvent);
+      }
+    },
+    onStatusChanged: (status) => {
+      if (status.mode === 'companion') {
+        typingStatsStore?.flush();
+        broadcastTypingStats();
+      }
+      trayController?.setTypingMode(status.mode === 'typing');
+      broadcastEvent({
+        type: 'pet.mode',
+        payload: status,
+      });
+    },
+  });
 
   const initialSettings = settingsStore.get();
   trayController = new TrayController({
@@ -285,6 +343,11 @@ async function bootstrap(): Promise<void> {
     initialAudioMuted: initialSettings.audio.muted || !initialSettings.audio.enabled,
     onTogglePet: () => {
       petWindowController?.toggleVisibility();
+    },
+    onToggleTypingMode: () => {
+      if (!typingMonitor) return;
+      const nextMode = typingMonitor.getMode() === 'typing' ? 'companion' : 'typing';
+      void typingMonitor.setMode(nextMode, false);
     },
     onResetPetPosition: () => {
       petWindowController?.resetPosition();
@@ -349,6 +412,9 @@ async function bootstrap(): Promise<void> {
     secretStore,
     settingsStore,
     petWindow: petWindowController,
+    typingMonitor,
+    typingStatsStore,
+    onTypingStatsChanged: broadcastTypingStats,
     onPendingEditionsChanged: (hasPending) => trayController?.setReadyEdition(hasPending),
     onAudioMutedChanged: (muted) => trayController?.setAudioMuted(muted),
     openSettingsWindow,

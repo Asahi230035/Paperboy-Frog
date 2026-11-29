@@ -1,11 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BubbleDirection, ChatMode, PersonaSummary, QuickReply } from '@shared/types';
+import {
+  isTypingMilestone,
+  TypingSettingsSchema,
+  TypingStatsSchema,
+  type BubbleDirection,
+  type ChatMode,
+  type PersonaSummary,
+  type PetMode,
+  type QuickReply,
+  type TypingMonitorStatus,
+  type TypingSettings,
+  type TypingStats,
+} from '@shared/index';
 import { sharedSoundManager } from '../audio/soundManager';
 import { getPaperboyApi } from '../services/ipcClient';
 import { GuidedBubble, type BubbleHistoryItem } from '../bubble/GuidedBubble';
 import { HoldPaperBadge } from '../bubble/HoldPaperBadge';
 import { HoverJournalMenu } from '../bubble/HoverJournalMenu';
 import { MiniToastBubble } from '../bubble/MiniToastBubble';
+import { TypingCounterPill } from '../bubble/TypingCounterPill';
 import { loadUiAssets, type LoadedUiAssets } from '../bubble/uiAssets';
 import { FrogHFSM, type FacingDirection, type PetActivity } from './hfsm';
 import { PixelFrogCanvas } from './PixelFrogCanvas';
@@ -65,6 +78,7 @@ const EMPTY_THEATER: PixelTheaterSnapshot = {
   particles: [],
   fireflies: [],
   fishingLoot: null,
+  typeTiles: [],
 };
 
 export function PetStage() {
@@ -106,6 +120,13 @@ export function PetStage() {
   const [pendingCount, setPendingCount] = useState(0);
   const [activePersona, setActivePersona] = useState<PersonaSummary | null>(null);
   const [audioMuted, setAudioMuted] = useState(false);
+  const [petMode, setPetMode] = useState<PetMode>('companion');
+  const [typingSource, setTypingSource] = useState<TypingMonitorStatus['source']>('inactive');
+  const [showTypingCounter, setShowTypingCounter] = useState(true);
+  const [typingStats, setTypingStats] = useState<TypingStats>(() => TypingStatsSchema.parse({}));
+  const [demoTypingCount, setDemoTypingCount] = useState(0);
+  const [liveKpm, setLiveKpm] = useState(0);
+  const [counterPulseSeq, setCounterPulseSeq] = useState(0);
 
   const hasPendingPaper = pendingCount > 0;
 
@@ -116,8 +137,10 @@ export function PetStage() {
   const ignoreMouseRef = useRef<boolean>(true);
   const toastTimerRef = useRef<number | null>(null);
   const hoverFadeTimerRef = useRef<number | null>(null);
+  const kpmDecayTimerRef = useRef<number | null>(null);
   const claimingRef = useRef<boolean>(false);
   const personaRef = useRef<PersonaSummary | null>(null);
+  const typingSettingsRef = useRef<TypingSettings>(TypingSettingsSchema.parse({}));
   const lastClickAtRef = useRef<number>(0);
   const lastTheaterPaintRef = useRef<number>(0);
 
@@ -213,6 +236,30 @@ export function PetStage() {
             if (!cancelled) {
               sharedSoundManager.updateSettings(loadedSettings.audio);
               setAudioMuted(loadedSettings.audio.muted || !loadedSettings.audio.enabled);
+              typingSettingsRef.current = loadedSettings.typing;
+              setShowTypingCounter(loadedSettings.typing.showCounter);
+              hfsm.configureTyping({
+                burstKpm: loadedSettings.typing.burstKpm,
+                dozeAfterSec: loadedSettings.typing.dozeAfterSec,
+              });
+            }
+          })
+          .catch(() => undefined);
+        void getPaperboyApi()
+          .getPetMode()
+          .then((status) => {
+            if (!cancelled) {
+              setPetMode(status.mode);
+              setTypingSource(status.source);
+              hfsm.setTypingMode(status.mode === 'typing');
+            }
+          })
+          .catch(() => undefined);
+        void getPaperboyApi()
+          .getTypingStats()
+          .then((stats) => {
+            if (!cancelled) {
+              setTypingStats(stats);
             }
           })
           .catch(() => undefined);
@@ -247,6 +294,10 @@ export function PetStage() {
         window.clearTimeout(hoverFadeTimerRef.current);
         hoverFadeTimerRef.current = null;
       }
+      if (kpmDecayTimerRef.current !== null) {
+        window.clearTimeout(kpmDecayTimerRef.current);
+        kpmDecayTimerRef.current = null;
+      }
     };
   }, [applyPersona, refreshPlacement]);
 
@@ -266,12 +317,67 @@ export function PetStage() {
     showMiniToast(line, 3400);
   }, [showMiniToast]);
 
+  const applyTypingStatus = useCallback(
+    (status: TypingMonitorStatus, announce = false) => {
+      setPetMode(status.mode);
+      setTypingSource(status.source);
+      if (status.mode === 'companion') {
+        setLiveKpm(0);
+      }
+      hfsmRef.current?.setTypingMode(status.mode === 'typing');
+      if (!announce) return;
+      if (status.mode === 'typing') {
+        if (status.source === 'global') {
+          showMiniToast('呱！小圆眼镜戴好啦，你敲键盘我陪你打字！', 3400);
+        } else if (status.needsAccessibilityPrompt) {
+          showMiniToast(
+            '已切到打字陪伴（节奏演示）；在手账「引擎与桌宠」授辅助功能后即可同步全局键盘～',
+            4600,
+          );
+        } else {
+          showMiniToast('呱！复古打字机架好啦，一起进入节奏演示模式～', 3400);
+        }
+      } else {
+        showMiniToast('打字机收进报袋啦，回到桌角日常陪伴～', 2600);
+      }
+    },
+    [showMiniToast],
+  );
+
+  const switchPetMode = useCallback(
+    async (nextMode: PetMode, promptAccessibility = false) => {
+      if (nextMode === 'typing') {
+        setBubbleOpen(false);
+        setMenuExpanded(false);
+      }
+      try {
+        const status = await getPaperboyApi().setPetMode({
+          mode: nextMode,
+          promptAccessibility,
+        });
+        applyTypingStatus(status, true);
+      } catch (error) {
+        console.error('[pet] Failed to switch pet mode:', error);
+        setPetMode(nextMode);
+        hfsmRef.current?.setTypingMode(nextMode === 'typing');
+      }
+    },
+    [applyTypingStatus],
+  );
+
   const claimPendingEdition = useCallback(async () => {
     const hfsm = hfsmRef.current;
     if (!hfsm || claimingRef.current) return;
     claimingRef.current = true;
     try {
       const api = getPaperboyApi();
+      if (hfsm.isTypingMode()) {
+        // Exit typing monitor so global hook stops while Frog packs typewriter -> delivers paper
+        void api
+          .setPetMode({ mode: 'companion', promptAccessibility: false })
+          .catch(() => undefined);
+        setPetMode('companion');
+      }
       const pending = await api.listPendingEditions();
       if (pending[0]) {
         const claimed = await api.claimEdition({ editionId: pending[0].id });
@@ -314,6 +420,61 @@ export function PetStage() {
       if (event.type === 'settings.changed') {
         sharedSoundManager.updateSettings(event.payload.audio);
         setAudioMuted(event.payload.audio.muted || !event.payload.audio.enabled);
+        typingSettingsRef.current = event.payload.typing;
+        setShowTypingCounter(event.payload.typing.showCounter);
+        hfsm.configureTyping({
+          burstKpm: event.payload.typing.burstKpm,
+          dozeAfterSec: event.payload.typing.dozeAfterSec,
+        });
+        return;
+      }
+
+      if (event.type === 'pet.mode') {
+        applyTypingStatus(event.payload, false);
+        return;
+      }
+
+      if (event.type === 'pet.typing_stats') {
+        setTypingStats(event.payload);
+        return;
+      }
+
+      if (event.type === 'pet.typing') {
+        const { hand, kind, label, kpm, demo, totalKeystrokes, todayKeystrokes } = event.payload;
+        hfsm.onKeystroke({ hand, kind, kpm });
+        theaterRef.current?.spawnTypeTile(label, kind, hfsm.getFacing());
+        setLiveKpm(kpm);
+        if (kpmDecayTimerRef.current !== null) {
+          window.clearTimeout(kpmDecayTimerRef.current);
+        }
+        kpmDecayTimerRef.current = window.setTimeout(() => {
+          setLiveKpm(0);
+          kpmDecayTimerRef.current = null;
+        }, 3500);
+        setCounterPulseSeq((seq) => seq + 1);
+        if (demo) {
+          setDemoTypingCount((c) => c + 1);
+        } else {
+          setTypingStats((prev) => {
+            const nextTotal = totalKeystrokes ?? prev.totalKeystrokes + 1;
+            const nextToday = todayKeystrokes ?? prev.todayKeystrokes + 1;
+            if (isTypingMilestone(nextTotal)) {
+              theaterRef.current?.spawnDeliveryConfetti();
+              showMiniToast(
+                `呱！累计敲击突破 ${nextTotal.toLocaleString('en-US')} 次啦，咱们已经是老搭档了！`,
+                3600,
+              );
+            }
+            return {
+              ...prev,
+              totalKeystrokes: nextTotal,
+              todayKeystrokes: nextToday,
+            };
+          });
+        }
+        if (typingSettingsRef.current.enableTypingSound) {
+          sharedSoundManager.play(kind === 'enter' ? 'type_bell' : 'type_clack');
+        }
         return;
       }
 
@@ -411,7 +572,7 @@ export function PetStage() {
         }
       }
     });
-  }, [applyPersona, showMiniToast]);
+  }, [applyPersona, applyTypingStatus, showMiniToast]);
 
   // Main 60fps requestAnimationFrame loop driving HFSM & Hi-bit pixel theater props
   useEffect(() => {
@@ -485,10 +646,15 @@ export function PetStage() {
           prev.facing !== tick.facing ||
           prev.activity !== tick.activity ||
           prev.hopOffsetY !== tick.hopOffsetY;
-        const fastParticles = theaterSnap.particles.length > 0 || theaterSnap.fishingLoot !== null;
+        const fastParticles =
+          theaterSnap.particles.length > 0 ||
+          theaterSnap.typeTiles.length > 0 ||
+          theaterSnap.fishingLoot !== null;
         const slowAmbientDue = theaterSnap.isNight && ts - lastTheaterPaintRef.current >= 80;
         const clearedParticles =
-          (prev.theater.particles.length > 0 || prev.theater.fishingLoot !== null) &&
+          (prev.theater.particles.length > 0 ||
+            prev.theater.typeTiles.length > 0 ||
+            prev.theater.fishingLoot !== null) &&
           !fastParticles;
 
         if (spriteChanged || fastParticles || slowAmbientDue || clearedParticles) {
@@ -505,6 +671,7 @@ export function PetStage() {
               particles: [...theaterSnap.particles],
               fireflies: theaterSnap.fireflies.map((f) => ({ ...f })),
               fishingLoot: theaterSnap.fishingLoot ? { ...theaterSnap.fishingLoot } : null,
+              typeTiles: [...theaterSnap.typeTiles],
             },
           };
           frameRef.current = snapshot;
@@ -700,6 +867,9 @@ export function PetStage() {
 
   const handleSwitchBubbleMode = useCallback(
     (nextMode: ChatMode) => {
+      if (petMode === 'typing') {
+        void switchPetMode('companion');
+      }
       setBubbleMode(nextMode);
       setBubbleAutoCloseMs(undefined);
       const existing = bubbleHistoryByMode[nextMode];
@@ -713,7 +883,7 @@ export function PetStage() {
         setQuickReplies(existing.length <= 1 ? INITIAL_QUICK_REPLIES : []);
       }
     },
-    [bubbleHistoryByMode, getGreetingLine],
+    [bubbleHistoryByMode, getGreetingLine, petMode, switchPetMode],
   );
 
   const sendDialogueTurn = useCallback(
@@ -828,11 +998,23 @@ export function PetStage() {
 
         {miniToast && !bubbleOpen && <MiniToastBubble ui={ui} text={miniToast} />}
 
+        {petMode === 'typing' && showTypingCounter && !(bubbleOpen && bubbleSide === 'bottom') && (
+          <TypingCounterPill
+            totalKeystrokes={typingStats.totalKeystrokes}
+            todayKeystrokes={typingStats.todayKeystrokes}
+            demoCount={demoTypingCount}
+            liveKpm={liveKpm}
+            isDemo={typingSource === 'demo'}
+            pulseSeq={counterPulseSeq}
+          />
+        )}
+
         <HoverJournalMenu
           ui={ui}
           visible={hoverNearFrog && !bubbleOpen}
           expanded={menuExpanded}
           audioMuted={audioMuted}
+          petMode={petMode}
           pendingCount={pendingCount}
           onToggleExpand={() => setMenuExpanded((prev) => !prev)}
           onClaimPending={() => {
@@ -856,6 +1038,11 @@ export function PetStage() {
               .resetChatSession({ sessionId: 'default' })
               .catch(() => undefined);
             setBubbleOpen(true);
+          }}
+          onToggleTypingMode={() => {
+            setMenuExpanded(false);
+            sharedSoundManager.play('chip_click');
+            void switchPetMode(petMode === 'typing' ? 'companion' : 'typing', petMode !== 'typing');
           }}
           onPetFrog={() => {
             triggerPettingEasterEgg();
@@ -898,7 +1085,14 @@ export function PetStage() {
             side={bubbleSide}
             personaName={activePersona?.name ?? '治愈系小旅人'}
             mode={bubbleMode}
+            petMode={petMode}
             onChangeMode={handleSwitchBubbleMode}
+            onToggleTypingMode={() => {
+              void switchPetMode(
+                petMode === 'typing' ? 'companion' : 'typing',
+                petMode !== 'typing',
+              );
+            }}
             history={bubbleHistoryByMode[bubbleMode]}
             message={bubbleMessage}
             quickReplies={quickReplies}

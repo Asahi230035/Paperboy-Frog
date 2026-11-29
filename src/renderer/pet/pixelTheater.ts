@@ -39,12 +39,26 @@ export interface FishingLootPopup {
   maxLifeMs: number;
 }
 
+export interface TypeTileParticle {
+  label: string;
+  kind: 'key' | 'enter' | 'backspace' | 'space';
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  gravity: number;
+  lifeMs: number;
+  maxLifeMs: number;
+  phase: number;
+}
+
 export interface PixelTheaterSnapshot {
   isNight: boolean;
   clockMs: number;
   particles: TheaterParticle[];
   fireflies: FireflyEntity[];
   fishingLoot: FishingLootPopup | null;
+  typeTiles: TypeTileParticle[];
 }
 
 const CONFETTI_COLORS = ['#F2D28B', '#E0AF5E', '#BD624E', '#8BB97B', '#F4EAD8'];
@@ -224,6 +238,8 @@ export class PixelTheaterEngine {
   private particles: TheaterParticle[] = [];
   private fireflies: FireflyEntity[] = [];
   private fishingLoot: FishingLootPopup | null = null;
+  private typeTiles: TypeTileParticle[] = [];
+  private typeTileSlot = 0;
   private zzzCooldownMs = 0;
   private sparkleCooldownMs = 0;
 
@@ -303,10 +319,95 @@ export class PixelTheaterEngine {
     };
   }
 
+  /**
+   * Spawns a floating movable-type lead block (活字铅块) above the mini vintage typewriter.
+   * Uses wide anti-clustering lanes + outward fan velocity so rapid keystrokes stay airy and readable.
+   */
+  spawnTypeTile(
+    label: string,
+    kind: 'key' | 'enter' | 'backspace' | 'space',
+    facing: 'left' | 'right',
+  ): void {
+    const carriageX = facing === 'left' ? 34 : 64;
+    if (kind === 'enter') {
+      // Typewriter carriage-return golden bell sparkles!
+      for (let i = 0; i < 3; i += 1) {
+        this.particles.push(
+          createSparkleParticle(carriageX + (i - 1) * 9, this.pivotY - 36 - (i % 2) * 5, i * 1.4),
+        );
+      }
+    }
+
+    if (!label) return;
+
+    // Wide well-separated horizontal lanes spanning the upper canvas (x = 12..84)
+    const lanes =
+      facing === 'left' ? [16, 78, 34, 62, 24, 70, 48, 84] : [22, 80, 44, 66, 14, 72, 34, 56];
+    const startIdx = this.typeTileSlot % lanes.length;
+    this.typeTileSlot += 1;
+
+    // Evaluate 4 candidate lanes and pick the one farthest from active tiles to prevent clumping
+    let bestX = lanes[startIdx] ?? carriageX;
+    let bestY = this.pivotY - 38;
+    let bestClearance = -1;
+    for (let k = 0; k < 4; k += 1) {
+      const laneX = lanes[(startIdx + k * 2) % lanes.length] ?? carriageX;
+      const candX = Math.max(10, Math.min(86, laneX + (this.rng() * 2 - 1) * 4));
+      const candY = this.pivotY - 35 - ((this.typeTileSlot + k) % 3) * 5 - this.rng() * 3;
+      let minDist = Number.POSITIVE_INFINITY;
+      for (const existing of this.typeTiles) {
+        const d = Math.hypot((existing.x - candX) * 1.15, existing.y - candY);
+        if (d < minDist) minDist = d;
+      }
+      if (minDist > bestClearance) {
+        bestClearance = minDist;
+        bestX = candX;
+        bestY = candY;
+      }
+    }
+
+    // Gentle outward fan drift proportional to offset from canvas center (48)
+    const fanVx = ((bestX - 48) / 36) * 11 + (this.rng() * 2 - 1) * 4;
+
+    if (kind === 'backspace') {
+      this.typeTiles.push({
+        label,
+        kind,
+        x: bestX,
+        y: bestY,
+        vx: fanVx * 1.1,
+        vy: -18,
+        gravity: 82,
+        lifeMs: 0,
+        maxLifeMs: 860,
+        phase: this.rng() * Math.PI * 2,
+      });
+    } else {
+      const liftSpeed = kind === 'enter' ? -34 : -26 - this.rng() * 10;
+      this.typeTiles.push({
+        label,
+        kind,
+        x: bestX,
+        y: bestY,
+        vx: fanVx,
+        vy: liftSpeed,
+        gravity: 14,
+        lifeMs: 0,
+        maxLifeMs: kind === 'enter' ? 1420 : 1260,
+        phase: this.rng() * Math.PI * 2,
+      });
+    }
+
+    while (this.typeTiles.length > 8) {
+      this.typeTiles.shift();
+    }
+  }
+
   hasActiveVisuals(activity: PetActivity, clipName: string): boolean {
     return (
       isNightTimeHour(this.getHour()) ||
       this.particles.length > 0 ||
+      this.typeTiles.length > 0 ||
       this.fishingLoot !== null ||
       clipName === 'nap_loop' ||
       activity === 'read_paper' ||
@@ -394,6 +495,31 @@ export class PixelTheaterEngine {
       }
     }
 
+    // Step movable-type tiles (pop up -> gentle float -> 3-step pixel fade; backspace drops)
+    if (this.typeTiles.length > 0) {
+      const nextTiles: TypeTileParticle[] = [];
+      for (const tile of this.typeTiles) {
+        const nextLife = tile.lifeMs + dt;
+        if (nextLife < tile.maxLifeMs) {
+          let nextVy = tile.vy + tile.gravity * dtSec;
+          if (tile.kind !== 'backspace') {
+            // Smoothly decelerate initial pop into a calm upward drift (capped at -10 px/s)
+            nextVy = Math.min(-10, nextVy);
+          }
+          const sway =
+            tile.kind === 'backspace' ? 0 : Math.sin(nextLife * 0.005 + tile.phase) * 4.5 * dtSec;
+          nextTiles.push({
+            ...tile,
+            x: Math.max(7, Math.min(89, tile.x + tile.vx * dtSec + sway)),
+            y: Math.max(7, Math.min(this.pivotY - 6, tile.y + tile.vy * dtSec)),
+            vy: nextVy,
+            lifeMs: nextLife,
+          });
+        }
+      }
+      this.typeTiles = nextTiles;
+    }
+
     // Step nighttime fireflies
     if (isNight) {
       for (const ff of this.fireflies) {
@@ -409,6 +535,7 @@ export class PixelTheaterEngine {
       particles: this.particles,
       fireflies: isNight ? this.fireflies : [],
       fishingLoot: this.fishingLoot,
+      typeTiles: this.typeTiles,
     };
   }
 }

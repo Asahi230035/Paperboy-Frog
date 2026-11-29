@@ -191,6 +191,86 @@ body {
   transition: width 180ms steps(4, end);
 }
 
+/* Retro mechanical pixel typing counter pill tucked below the frog & typewriter */
+@keyframes counterBump {
+  0% {
+    transform: translateY(-1px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+.typing-counter-pill {
+  position: absolute;
+  top: calc(100% - 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  background: var(--paper-card);
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 var(--border);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: pixelPopIn 140ms steps(3, end) both;
+}
+
+.typing-counter-pill:hover {
+  background: #fffdf7;
+}
+
+.typing-counter-pill:active {
+  transform: translate(-50%, 1px);
+  box-shadow: 1px 1px 0 var(--border);
+}
+
+.typing-counter-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--moss);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.typing-counter-pill.is-demo .typing-counter-dot {
+  background: #c78b3b;
+}
+
+.typing-counter-dot.flash {
+  background: #8bb97b;
+}
+
+.typing-counter-pill.is-demo .typing-counter-dot.flash {
+  background: #f2d28b;
+}
+
+.typing-counter-label {
+  color: var(--ink-muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.typing-counter-val {
+  font-family: ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.typing-counter-val.tick {
+  animation: counterBump 90ms steps(2, end) both;
+}
+
 /* Hover / Right-Click Pixel Journal Button & Menu */
 .hover-journal-wrap {
   position: absolute;
@@ -398,6 +478,11 @@ body {
 
 .mode-pill.active {
   background: var(--moss);
+  color: #fffdf7;
+}
+
+.mode-pill.mode-pill-typing.active {
+  background: #8a5632;
   color: #fffdf7;
 }
 

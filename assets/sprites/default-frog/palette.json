@@ -44,6 +44,11 @@
     "fx_gold_light": "#F2D28B",
     "fx_gold_mid": "#E0AF5E",
     "fx_water_light": "#B8DAD8",
-    "fx_water_mid": "#6D9EB0"
+    "fx_water_mid": "#6D9EB0",
+    "typewriter_body_light": "#5E8A68",
+    "typewriter_body": "#3E6B4F",
+    "typewriter_body_dark": "#2A4A37",
+    "typewriter_metal": "#8A8F86",
+    "key_dark": "#3A352E"
   }
 }

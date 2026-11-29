@@ -4,67 +4,80 @@
 
 # Paperboy Frog · 青蛙送报员
 
-**一只戴着复古报童帽的精细像素风桌面小青蛙——替你巡游公开互联网，把好内容印成报纸与画报送到桌角。**
+**一只住在桌角的精细像素风小青蛙——平时钓鱼打盹、陪你敲打字机，闲暇时替你巡游互联网，把好内容印成报纸与画报送到桌角。**
 
-*A local-first Hi-bit pixel desktop pet that autonomously explores the open web and delivers bespoke newspaper & pictorial magazine PDFs right to your desktop.*
+*A local-first Hi-bit pixel desktop pet that keeps you company while you type, explores the open web in the background, and delivers bespoke newspaper & pictorial magazine PDFs right to your desktop.*
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-3E6B4F.svg)](./LICENSE)
 [![Electron](https://img.shields.io/badge/Electron-35-47848F.svg)](https://www.electronjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6.svg)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-20232A.svg)](https://react.dev/)
-[![Local-First](https://img.shields.io/badge/Local--First-Zero%20Cloud%20Lock--in-B84233.svg)](#核心特性)
+[![Local-First](https://img.shields.io/badge/Local--First-Privacy%20First-B84233.svg)](#隐私与本地优先承诺)
 
-[快速开始](#快速开始) · [刊物样刊预览](#刊物版式与样刊预览) · [功能模块与流程](#功能模块与工作流程) · [模型配置](#模型与联网搜索配置) · [自定义扩展](#自定义扩展)
+[为什么做这个项目](#为什么做-paperboy-frog) · [核心体验](#核心体验) · [刊物样刊](#刊物版式与样刊预览) · [快速开始](#快速开始) · [架构概览](#技术架构与目录结构) · [欢迎参与贡献](#欢迎参与贡献)
 
 </div>
 
 ---
 
-## 项目简介
+## 为什么做 Paperboy Frog？
 
-**Paperboy Frog（青蛙送报员）** 是一款本地优先（Local-First）的跨平台桌面像素宠与个性化 AI 出版物应用：
+每天打开电脑，信息流总是喧闹、碎片化且不断抢夺注意力；而绝大多数 AI 工具只是一个等待你去敲 Prompt 的白色对话框。
 
-- **不是聊天机器人套壳**：前台始终是一只低打扰、会钓鱼打盹的精细像素小青蛙；AI 退居后台担任「策划主编 + 撰稿团队」。
-- **不是生硬的 RSS 摘要墙**：把信息获取变成「跟小青蛙约定选题 → 后台自主寻宝编排 → 抱回系红丝带的新刊 → 点击落盘桌面阅读 → 页角盖章反馈」的日常小仪式。
-- **完全本地掌控**：支持自带任意主流大模型 API Key（或本地 Ollama / LM Studio），数据、记忆与加密密钥全部留在本机，无需注册账号。
+**Paperboy Frog（青蛙送报员）** 想把「桌面陪伴」和「高质量阅读」重新做成一件安静、有仪式感的小事：
 
----
-
-## 核心特性
-
-- **精细像素桌宠与生活小剧场（Hi-bit Pixel Art）**
-  - 原创 96×96 动作画布、整数倍锐利缩放与逐像素 Alpha 精准鼠标穿透，空白区域零遮挡、不抢工作焦点。
-  - 三段式状态机驱动待机演出（呼吸眨眼、沿桌边散步、桌角钓鱼钓彩蛋、抱膝打盹、翻看小报、深夜萤火虫、抱报待领与递出撒花），双击可触发摸头互动彩蛋。
-  - 内置 Web Audio API 复古像素音效合成器，支持一键静音、分场景开关、夜间免打扰与外部音频覆写。
-- **双模式气泡交互：既能闲聊，也能一键派单出报**
-  - **闲聊模式**：在复古信纸气泡里陪你聊天、帮读发给它的网页链接、记下你的阅读喜好；聊天中只要说一句“帮我做一期关于 XX 的报/杂志”，它就会顺手把活交到后台，前台继续陪你聊。
-  - **编报模式**：后台会像一个小编辑部一样分三步把关——① 先多方搜资料、深读原文，确保素材够扎实；② 把有干货的内容写成饱满正篇，短消息自动归进简讯栏，写完还会自查字数和语言，不够充实就定向重写；③ 最后按真实排版高度装进 A4 纸印成 PDF。
-- **三套精致 A4 报纸/画报版式 + 自动防留白、防裁图**
-  - 支持中文和英文排版；自动过滤模糊小图，保留图片原本的好看比例（画报封面遇到竖版海报还会自动切竖版图文布局，不再硬切头）。
-  - 印制前会先量准每段文字和图片的真实高度再分页，空位会自动用简讯或卷尾索引补齐，告别大片留白和挤成蚂蚁字。
-  - 每条内容附带真实原文外链与极克制的像素反馈印章（`paperboyfrog://feedback`）：在系统 PDF 阅读器里点一下「喜欢 / 少推」，桌角小青蛙实时蹦跳回应并同步更新长期记忆。
-- **内置三套性格包 + 自定义 YAML & 长期记忆手账**
-  - 内置 **治愈系小旅人**、**毒舌拾荒老编**、**复古日系报童** 三套性格，支持在复古报社手账设置页在线定制或导入 `.yaml` 性格包。
-  - 长期兴趣、近期目标、持续追踪与少推过滤全部明晰存储在本地 SQLite 手账中，随时可增删改；API 密钥经系统原生密钥库加密保存，磁盘零明文。
+- **平时，它是一只真的“活着”的像素桌宠**：没有常驻大窗口，只在屏幕一角呼吸、眨眼、散步、钓鱼、打盹，入夜还会点起一盏暖黄小油灯。
+- **工作写代码或码字时，它可以秒变你的复古打字搭档**：从帆布报袋里掏出迷你墨绿打字机、戴上小圆眼镜，跟着你的敲键节奏一起敲，屏幕上方蹦出报社「活字铅块」，脚边还有一个永久保存的复古机械计数器陪你记录每一次敲击。
+- **想读点新鲜好内容时，它就是你的私人小报社**：单击小青蛙聊两句想看的领域，后台独立编采引擎会默默上网搜资料、深读原文、配图写稿，按真实版面高度压制成一本值得收藏的 A4 报纸或画报 PDF，系上红丝带抱回桌角等你领取。
+- **100% 本地优先（Local-First）**：无需注册账号、无云端锁定；API 密钥经系统原生密钥库加密保存，所有偏好记忆与打字统计全部留在本机。
 
 ---
 
-## 功能模块与工作流程
+## 核心体验
+
+### 1. 桌角像素小剧场（Hi-bit Pixel Companion）
+
+- **独立游戏级精细像素**：原创 96×96 逻辑像素画布，整数倍锐利渲染（严禁混密像素与纯黑死描边），逐像素 Alpha 精准鼠标穿透，空白区域零遮挡、绝不抢占工作焦点。
+- **三段式生活演出**：由分层概率状态机（HFSM）驱动 `进入 → 循环 + 随机微事件 → 退出` 短剧——按早/午/夜时段自然切换散步、蛙跳、桌角钓鱼（随机钓起小鲤鱼 / 漂流瓶 / 旧报卷 / 四叶草）、抱膝打盹、翻看小报、深夜油灯与萤火虫，双击小青蛙还会触发摸头爱心彩蛋。
+- **治愈系像素拟音**：内置 Web Audio API 复古像素音效合成器，支持一键静音、分场景开关、夜间免打扰时段，并支持用外部 `.wav / .ogg` 覆写任意音效。
+
+### 2. 桌面打字陪伴模式（Typing Companion）
+
+在气泡头部（**`闲聊 | 编报 | 打字`**）、悬停手账菜单或系统托盘中，随时一键切入打字模式：
+
+- **电影感进出过渡动画**：进入时播放 6 帧连续过渡（冒灵感 → 从报袋掏出折叠打字机箱 → 放地开盖弹起 → 坐下弹出稿纸 → 推上小圆眼镜镜片闪光 `✦` → 双手悬停就位）；退出时伸个大懒腰、摘眼镜装箱、站起挥手回到日常待机。
+- **全局键盘同步 & 节奏演示自动降级**：通过 `uiohook-napi` 响应全局敲键（区分左手、右手、空格双手、高速连打 `type_burst` 眯眼、按 Enter 拨动银色回车杆并伴随纸卷上移与「叮！」火花，长时间静默会伏案打盹、敲一下键立刻惊醒）。在 macOS 尚未授予「辅助功能」权限时自动降级为柔和的**节奏演示模式**，授权后 2 秒内自动无缝升级为全局同步。
+- **报社「活字铅块」弹出**：每次敲击在打字机上方分散弹出 9×12 逻辑像素的复古活字铅块（自动避让防扎堆、3 阶像素渐隐、Backspace 砖红下落、Enter 伴随金色铃铛火花），支持在设置中切换 **真实键帽 / 随机报社活字 / 关闭** 三档隐私模式。
+- **永久保存的长期计数器**：桌宠脚下配有复古像素机械计数器，由主进程原子化持久化至 `<userData>/typing_stats.json`（保留永久累计敲击数、今日敲击、累计回车、历史最高手速与近 365 天按日历史，方便后续接入成就、配饰解锁或周报统计）。左键点击可切换 **累计 / 今日 / 手速（KPM）**，每达成 100 / 500 / 1,000 / 2,000 / 5,000… 里程碑会自动撒彩纸庆贺。
+
+### 3. 你的私人 AI 报社（Editorial Pipeline & Bespoke PDFs）
+
+- **闲聊 & 编报双对话模式**：在 9-Slice 复古信纸气泡中随时闲聊、丢链接让青蛙帮读、查看或修改偏好记忆；说一句“帮我做一期关于 XX 的画报”，它便把采编任务交给后台独立进程，前台继续陪你摸鱼或打字。
+- **像真正编辑部一样的采编流水线**：多源直连抓取（Bing/Google News RSS、GitHub、Hacker News、arXiv、Steam、Bangumi、Reddit、通用 RSS + Readability 正文提取）→ 过滤模糊小图并保留原图比例 → 分批深写正文与简讯并进行字数/语言自查 → 离屏 Chromium 实测 DOM 高度自动分页防留白 → 输出可点击原文外链的 A4 PDF。
+- **纸页盖章实时联动**：每条内容角落嵌有克制的像素反馈印章（`paperboyfrog://feedback`），在任意系统 PDF 阅读器中点击「喜欢 / 少推」，桌角小青蛙立即蹦跳回应并写入本地 SQLite 长期记忆手账。
+- **三套内置性格包 + 自定义 YAML**：内置「治愈系小旅人」「毒舌拾荒老编」「复古日系报童」，可在设置页直接复制微调或导入 `.yaml` 性格包。
+
+---
+
+## 工作流程全景
 
 ```mermaid
 flowchart LR
-    A["1. 跟桌角小青蛙对话<br/>(日常闲聊 / 下达选题)"] --> B["2. 外出搜资料与深读<br/>(多源检索 / 换词补搜 / 读懂原文)"]
-    B --> C["3. 整理写稿与挑图<br/>(过滤模糊图 / 分批深写 / 不达标重写)"]
-    C --> D["4. 自动排版与印制<br/>(按实际高度分页 / 防留白 / 输出 A4 PDF)"]
-    D --> E["5. 抱报送达与盖章反馈<br/>(点击存到桌面 / 点印章记住偏好)"]
-    E -.->|"越读越懂你"| B
+    Pet["桌角小青蛙<br/>(日常剧场 / 打字陪伴 / 聊天气泡)"]
+
+    Pet -->|"切到「打字」模式"| Type["全局敲键同步<br/>(活字铅块 + 永久累计统计)"]
+    Pet -->|"闲聊 / 下达选题"| Explore["后台独立编采引擎<br/>(多源检索 + 正文深读 + 挑图)"]
+    Explore --> Write["策划写稿与质检<br/>(正文/简讯分栏 + 高度实测分页)"]
+    Write --> PDF["本地 Chromium 印制 A4 PDF<br/>(经典晨报 / 青蛙画报 / 连环蛙刊)"]
+    PDF --> Deliver["抱报待领 → 点击投递桌面<br/>(PDF 印章反馈同步记忆手账)"]
+    Deliver -.->|"越读越懂你"| Explore
 ```
 
 ---
 
 ## 刊物版式与样刊预览
 
-项目内置三套出版风格，仓库 [`docs/showcase/`](./docs/showcase/) 中保留了本地印刷机生成的真实 A4 样刊 PDF，可直接点击预览：
+项目内置三套出版风格，仓库 [`docs/showcase/`](./docs/showcase/) 中保留了本地印刷机生成的真实 A4 样刊 PDF，可直接预览：
 
 | 版式名称 | 刊名标识 | 适用场景与视觉风格 | 真实样刊预览 |
 | :--- | :--- | :--- | :--- |
@@ -72,7 +85,7 @@ flowchart LR
 | **青蛙画报** | *FROG ZINE* | 深度长文、独立文化与专题策展；全幅封面、画报图文网格与卷首青蛙手记 | [FROG_ZINE_No.012_sample.pdf](./docs/showcase/FROG_ZINE_No.012_sample.pdf) |
 | **连环蛙刊** | *FROG! 蛙刊* | 独立游戏、新番动漫与泛二次元专题；漫画分镜框、撞色角标与 Q 版贴纸 | [FROG_ANIME_ZINE_No.012_sample.pdf](./docs/showcase/FROG_ANIME_ZINE_No.012_sample.pdf) |
 
-> 运行 `pnpm render:sample` 可随时基于内置测试夹具重新渲染并自动质检全部三份样刊。
+> 运行 `pnpm render:sample` 可随时重新渲染并自动质检全部三份样刊。
 
 ---
 
@@ -80,7 +93,7 @@ flowchart LR
 
 ### 环境要求
 
-- **操作系统**：macOS 或 Windows（Electron 桌面应用）
+- **操作系统**：macOS（Apple Silicon / Intel）或 Windows（x64）
 - **Node.js**：推荐 `v22.14+` 或 `v24+`（需支持内置 `node:sqlite`）
 - **包管理器**：[pnpm](https://pnpm.io/) `v9+`
 
@@ -88,8 +101,8 @@ flowchart LR
 
 ```bash
 # 1. 克隆仓库
-git clone https://github.com/Asahi230035/paperboy-frog.git
-cd paperboy-frog
+git clone https://github.com/Asahi230035/Paperboy-Frog.git
+cd Paperboy-Frog
 
 # 2. 安装依赖
 pnpm install
@@ -98,92 +111,115 @@ pnpm install
 pnpm dev
 ```
 
-> **零配置即可体验**：无需填写任何 API Key，启动后即可体验桌面像素小青蛙待机剧场、聊天气泡交互、像素音效试听，并在「报社手账设置 → 往期与试印」中一键试印全部三套真实 A4 PDF 样刊。
+> **零配置即可上手**：不填任何 API Key 也能立刻体验像素桌宠待机剧场、**打字陪伴模式与永久计数器**、复古像素音效，并在「报社手账设置 → 往期与试印」一键试印三套真实 A4 PDF 样刊。
+>
+> **macOS 打字模式全局同步提示**：首次在 macOS 上启用全局键盘同步时，需在「系统设置 → 隐私与安全性 → 辅助功能」中勾选应用（开发模式下勾选 `Electron` 或所用终端），也可直接点击设置页「引擎与桌宠 → 打开辅助功能授权」快捷跳转。未授权时会自动优雅降级为节奏演示模式。
 
 ---
 
-## 模型与联网搜索配置
+## 模型配置与隐私安全
 
-点击系统托盘图标或悬停小青蛙身侧的手账按钮，打开 **报社手账设置 → 模型与密钥**，即可一键套用 11 个主流服务商预设并测试连通性：
+### 模型与联网搜索
 
-- **国内常用**：DeepSeek（深度求索）、硅基流动 SiliconFlow、智谱 GLM、Moonshot Kimi、阿里云百炼（通义千问 Qwen）
+打开 **报社手账设置 → 模型与密钥**，内置 11 个主流服务商一键预设：
+
+- **国内常用**：DeepSeek、硅基流动 SiliconFlow、智谱 GLM、Moonshot Kimi、阿里云百炼（通义千问 Qwen）
 - **国际主流**：OpenAI、Google Gemini（原生支持 Search Grounding）、Anthropic Claude、OpenRouter
 - **本地免费**：Ollama、LM Studio（本地端点免填 API Key）
 
-除内置的 8+ 公开直连源（Bing/Google News RSS、GitHub、Hacker News、arXiv、Steam、Bangumi、Reddit、通用 RSS 与 Readability 正文提取）外，还可按需启用 Gemini 原生搜索或 Tavily / Brave / Serper 补充联网检索。
+除 8+ 内置公开直连数据源外，还可按需启用 Gemini 原生搜索或 Tavily / Brave / Serper 补充联网检索。
 
-所有 API 密钥均通过 Electron `safeStorage`（macOS Keychain / Windows DPAPI）加密保存，仅在运行时经私有 `MessagePort` 通道注入后台引擎内存。
+### 隐私与本地优先承诺
+
+- **API 密钥零明文**：全部通过 Electron `safeStorage`（macOS Keychain / Windows DPAPI）加密保存，仅在运行时通过私有 `MessagePort` 注入后台 Worker 内存。
+- **打字监听零文本记录**：全局键盘钩子**仅在打字模式下启用，退出即停止**；按键只映射为单次视觉动作与单枚键帽标签直发桌宠窗口，**绝不拼接文本、不落盘按键内容、不写日志、不发往后台 AI**；macOS 密码输入框受系统 Secure Event Input 保护天然屏蔽；且支持「随机报社活字」与「关闭活字」两档增强隐私显示。
 
 ---
 
-## 常用脚本
+## 常用开发与打包脚本
 
 | 命令 | 说明 |
 | :--- | :--- |
 | `pnpm dev` | 启动 `electron-vite` 开发模式（热重载主进程、预加载、Worker 与渲染层） |
+| `pnpm typecheck` | TypeScript 严格类型检查（`tsc --noEmit`） |
+| `pnpm test` | 运行 Vitest 单元测试、契约测试与闭环测试（17 个测试文件 / 76 条用例） |
+| `pnpm lint` | ESLint 静态代码检查 |
+| `pnpm format` | Prettier 格式化 `src/` 与 `tests/` |
 | `pnpm build` | 构建生产产物至 `out/` |
-| `pnpm preview` | 预览已构建的 Electron 应用 |
-| `pnpm typecheck` | 运行 TypeScript 全量严格类型检查（`tsc --noEmit`） |
-| `pnpm lint` | 运行 ESLint 代码静态检查 |
-| `pnpm format` | 使用 Prettier 格式化 `src/` 与 `tests/` 代码 |
-| `pnpm test` | 运行 Vitest 全量单元测试、契约测试与端到端闭环测试 |
-| `pnpm test:watch` | 以监听模式运行 Vitest 测试 |
-| `pnpm render:sample` | 调用本地 Electron Chromium 重新渲染并质检 3 份样刊 PDF 至 `docs/showcase/` |
-| `pnpm package:mac` | 打包 macOS 桌面应用（`.dmg` 与 `.zip`，输出至 `release/`） |
-| `pnpm package:win` | 打包 Windows 桌面应用（NSIS 安装包与绿色便携版 `.exe`，输出至 `release/`） |
-| `pnpm package:dir` | 仅打包免安装解压目录，用于本地快速启动冒烟测试 |
-
-
+| `pnpm render:sample` | 重新渲染并质检 3 份样刊 PDF 至 `docs/showcase/` |
+| `pnpm package:mac` / `pnpm package:win` | 打包 macOS（`.dmg`/`.zip`）或 Windows（NSIS / 便携版 `.exe`）安装包至 `release/` |
+| `pnpm package:dir` | 快速打包免安装目录用于本地冒烟测试 |
+| `python3 scripts/sprites/build_typing_sheet.py` | 重新生成并配合 `scripts/sprites/sheet_tools.py validate` 校验打字精灵表 |
 
 ---
 
 ## 技术架构与目录结构
 
-采用 **全栈 TypeScript** 本地优先三进程隔离架构（Electron 主进程 + React/Canvas 渲染进程 + Node.js `utilityProcess` 独立后台引擎 + 内置 `node:sqlite` / Drizzle ORM + 离屏 Chromium `printToPDF`）：
+全栈 TypeScript 三进程隔离架构：**Electron 主进程** + **React / Canvas 渲染进程** + **Node.js `utilityProcess` 后台编采引擎** + **内置 `node:sqlite` / Drizzle ORM** + **离屏 Chromium `printToPDF`**。
 
 ```text
-paperboy-frog/
+Paperboy-Frog/
 ├── src/
-│   ├── shared/                 # 共享数据结构、通信协议、模型预设与 PDF 自动分页脚本
-│   ├── main/                   # Electron 主进程（桌宠窗口 / 系统托盘 / 密钥加密 / PDF 生成与保存）
-│   ├── preload/                # 主进程与界面的安全通信桥梁
-│   ├── worker/                 # 独立后台进程（负责搜资料、写稿和排版，不卡桌面）
-│   │   ├── agent/              # 闲聊助手与自动搜资料选稿助手
-│   │   ├── connectors/         # 公开信息源抓取（新闻 / GitHub / HN / arXiv / Steam / Bangumi / Reddit / RSS）
-│   │   ├── db/                 # 本地 SQLite 数据库
-│   │   ├── dialogue/           # 快捷引导编报对话流程
-│   │   ├── explorer/           # 采编主流程（去重、筛选、分批写稿与质量复检）
-│   │   ├── llm/                # 多家大模型接口适配（OpenAI 兼容 / Gemini / Anthropic）
-│   │   ├── media/              # 网页配图抓取、清晰度筛选与比例适配
-│   │   ├── memory/             # 长期阅读偏好与反馈记录
-│   │   ├── persona/            # 性格包 YAML 读取与口吻设置
-│   │   ├── publisher/          # 三套报刊/画报页面模板与排版组件
-│   │   └── scheduler/          # 定时出刊与离线补跑调度
+│   ├── shared/                 # 共享 Zod 契约、IPC 协议、模型预设、打字键码与分页脚本
+│   ├── main/                   # 主进程（桌宠窗口 / 托盘 / 全局打字监听 / 持久化统计 / 密钥加密 / PDF 印制）
+│   ├── preload/                # contextBridge 安全通信桥梁
+│   ├── worker/                 # 独立后台进程（agent / connectors / db / dialogue / explorer / llm / media / memory / persona / publisher / scheduler）
 │   └── renderer/               # 桌面前端界面
-│       ├── audio/              # 复古像素音效合成
-│       ├── pet/                # 像素小青蛙动画与待机小剧场
-│       ├── bubble/             # 桌角气泡、快捷按钮与悬停菜单
-│       └── settings/           # 报社手账设置页（模型、记忆、性格、往期等分栏）
+│       ├── audio/              # Web Audio 复古像素音效与打字机拟音合成器
+│       ├── pet/                # 96×96 像素渲染、HFSM 状态机、小剧场粒子与活字铅块
+│       ├── bubble/             # 9-Slice 信纸气泡、悬停手账菜单、抱报浮标与复古打字计数器
+│       └── settings/           # 报社手账设置页（模型 / 往期 / 性格 / 记忆 / 引擎与打字陪伴）
 ├── assets/
-│   ├── audio/                  # 自定义音效替换目录（.wav / .ogg）
+│   ├── audio/                  # 自定义短音效覆写槽位（.wav / .ogg）
 │   ├── personas/               # 内置三套性格包 YAML
-│   ├── sprites/default-frog/   # 小青蛙像素动作图集与配色
-│   ├── themes/                 # _shared/（通用打印与配图样式）+ 3 套报刊主题
-│   └── ui/                     # 气泡边框、像素图标、性格头像与托盘图标
-├── build/                      # macOS (.icns) / Windows (.ico) 桌面打包应用图标
-├── docs/                       # 产品、美术、技术与执行文档及 showcase/ 真实样刊 PDF
-├── scripts/                    # 样刊批量渲染与 DOM/PDF 自动化质检脚本
-└── tests/                      # Vitest 单元、契约与闭环测试套件（17 个测试文件 / 74 条用例）
+│   ├── sprites/default-frog/   # 像素动作图集（core / life / delivery / typing）、色板与活字字库
+│   ├── themes/                 # _shared/ 通用排版样式 + 3 套报刊/画报主题
+│   └── ui/                     # 9-Slice 气泡边框、像素图标、性格立绘与托盘图标
+├── scripts/
+│   ├── sprites/                # 像素化、图集拼接、校验与打字精灵生成脚本
+│   └── render-sample*.{ts,mjs} # 样刊渲染与自动化质检脚本
+├── docs/                       # 产品、美术、技术、执行文档及 showcase/ 真实样刊 PDF
+└── tests/                      # Vitest 全量测试套件（17 个测试文件 / 76 条用例）
 ```
 
 ---
 
 ## 自定义扩展
 
-- **自定义性格包**：在设置页「性格与交付」中可直接复制内置性格、在线编辑 YAML 或导入 `.yaml` 文件，字段规范见 [`assets/personas/gentle_traveler.yaml`](./assets/personas/gentle_traveler.yaml)。
-- **自定义像素音效**：将同名 `.wav` 或 `.ogg` 文件放入 [`assets/audio/`](./assets/audio/README.md) 即可覆盖对应内置合成音效。
-- **扩展刊物主题**：在 `assets/themes/extensions/` 新增样式与资产，并在 [`src/worker/publisher/themeRegistry.tsx`](./src/worker/publisher/themeRegistry.tsx) 注册即可接入排版管线。
-- **扩展数据源连接器**：实现 [`src/worker/connectors/base.ts`](./src/worker/connectors/base.ts) 中的 `BaseConnector` 接口并注册到连接器注册表即可接入统一采风流程。
+- **性格包**：在设置页「性格与交付」直接复制、在线编辑或导入 `.yaml`，参考 [`assets/personas/gentle_traveler.yaml`](./assets/personas/gentle_traveler.yaml)。
+- **像素音效**：将同名 `.wav` 或 `.ogg` 放入 [`assets/audio/`](./assets/audio/README.md) 即可覆写对应内置合成音效（含 `type_clack`、`type_bell` 等）。
+- **报刊主题**：在 `assets/themes/extensions/` 新增样式与贴图，并在 [`src/worker/publisher/themeRegistry.tsx`](./src/worker/publisher/themeRegistry.tsx) 注册。
+- **数据源连接器**：实现 [`src/worker/connectors/base.ts`](./src/worker/connectors/base.ts) 的 `BaseConnector` 接口并注册至连接器注册表。
+- **桌宠皮肤与动作**：遵循 [`assets/sprites/default-frog/manifest.json`](./assets/sprites/default-frog/manifest.json) 与 96×96 像素网格规范即可扩展新皮肤或动作，可用 `scripts/sprites/sheet_tools.py validate` 一键校验色板、透明通道与基准点。
+
+---
+
+## 欢迎参与贡献
+
+Paperboy Frog 是一个持续成长的开源桌面小玩具，**非常欢迎任何形式的 Idea、Issue、美术创作与 Pull Request！** 无论你是前端/Electron 开发者、像素画师、平面排版爱好者，还是只是有一个脑洞大开的桌宠点子，都欢迎来一起把这只小青蛙养得更鲜活。
+
+### 非常欢迎的贡献方向
+
+- **像素美术与生活剧场**：更多待机小动作（喝热茶、玩掌机、下雨撑荷叶伞）、节日限定小配饰，或全新原创桌宠皮肤包。
+- **打字陪伴生态**：基于 `typing_stats.json` 长期统计延伸的成长/成就系统、按累计敲击解锁帽子或打字机配色、把每周打字里程碑写进《青蛙报》卷首手记。
+- **刊物版式与数据源**：全新杂志主题（如日系生活手账志、极简科技专刊），或接入更多公开信息源连接器。
+- **跨平台与易用性**：Windows / Linux 桌面交互细节打磨、多语言界面（i18n）、更多实用性格包模板。
+- **Bug 反馈与文档完善**：实机体验中遇到的任何小毛病、建议或使用技巧，直接提 Issue 就很有帮助！
+
+### 提交 PR 流程
+
+1. Fork 本仓库，并从 `main` 拉出特性分支（如 `feat/tea-idle-clip` 或 `fix/win-tray-icon`）。
+2. 完成修改后，请确保本地全量检查通过：
+   ```bash
+   pnpm typecheck && pnpm test && pnpm lint && pnpm build
+   ```
+3. 如果改动涉及像素图集，建议顺手跑一次校验脚本确保无越界色与半透明杂点：
+   ```bash
+   python3 scripts/sprites/sheet_tools.py validate assets/sprites/default-frog/frog_typing.png --frames 6,4,4,4,4,6,4
+   ```
+4. 发起 Pull Request，简要说明你的改动动机与效果截图/GIF 即可。
+
+> **协作小约定**：保持项目 **Local-First 与隐私底线**（绝不上传用户数据或记录按键文本），像素资产遵循 96×96 统一网格与色板规范（见 [美术与设计圣经](./docs/ART_AND_DESIGN_SPEC.md)）。
 
 ---
 
@@ -198,4 +234,4 @@ paperboy-frog/
 
 ## 开源协议
 
-本项目基于 [MIT License](./LICENSE) 开源。
+本项目基于 [MIT License](./LICENSE) 开源。如果这只桌角小青蛙有陪你度过一段愉快的码字时光，欢迎点一颗 ⭐ Star！

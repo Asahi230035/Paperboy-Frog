@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import type { BubbleDirection, ChatMode, QuickReply } from '@shared/types';
+import type { BubbleDirection, ChatMode, PetMode, QuickReply } from '@shared/types';
 import type { SoundEffectId } from '../audio/soundManager';
 import { PixelIcon } from './PixelIcon';
 import type { LoadedUiAssets } from './uiAssets';
@@ -22,7 +22,9 @@ export interface GuidedBubbleProps {
   side: BubbleDirection;
   personaName: string;
   mode: ChatMode;
+  petMode?: PetMode;
   onChangeMode: (mode: ChatMode) => void;
+  onToggleTypingMode?: () => void;
   history: readonly BubbleHistoryItem[];
   message: string;
   quickReplies: QuickReply[];
@@ -56,7 +58,9 @@ export function GuidedBubble({
   side,
   personaName,
   mode,
+  petMode = 'companion',
   onChangeMode,
+  onToggleTypingMode,
   history,
   message,
   quickReplies,
@@ -180,10 +184,10 @@ export function GuidedBubble({
               <button
                 type="button"
                 role="tab"
-                aria-selected={mode === 'chat'}
-                className={`mode-pill${mode === 'chat' ? ' active' : ''}`}
+                aria-selected={petMode !== 'typing' && mode === 'chat'}
+                className={`mode-pill${petMode !== 'typing' && mode === 'chat' ? ' active' : ''}`}
                 onClick={() => {
-                  if (mode !== 'chat') {
+                  if (mode !== 'chat' || petMode === 'typing') {
                     onPlaySound?.('chip_click');
                     onChangeMode('chat');
                   }
@@ -194,10 +198,10 @@ export function GuidedBubble({
               <button
                 type="button"
                 role="tab"
-                aria-selected={mode === 'editorial'}
-                className={`mode-pill${mode === 'editorial' ? ' active' : ''}`}
+                aria-selected={petMode !== 'typing' && mode === 'editorial'}
+                className={`mode-pill${petMode !== 'typing' && mode === 'editorial' ? ' active' : ''}`}
                 onClick={() => {
-                  if (mode !== 'editorial') {
+                  if (mode !== 'editorial' || petMode === 'typing') {
                     onPlaySound?.('chip_click');
                     onChangeMode('editorial');
                   }
@@ -205,6 +209,21 @@ export function GuidedBubble({
               >
                 编报{activeProgress ? '·' : ''}
               </button>
+              {onToggleTypingMode && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={petMode === 'typing'}
+                  className={`mode-pill mode-pill-typing${petMode === 'typing' ? ' active' : ''}`}
+                  title={petMode === 'typing' ? '点击退出打字陪伴模式' : '切换为桌面打字桌宠模式'}
+                  onClick={() => {
+                    onPlaySound?.('chip_click');
+                    onToggleTypingMode();
+                  }}
+                >
+                  打字
+                </button>
+              )}
             </div>
             <button
               type="button"

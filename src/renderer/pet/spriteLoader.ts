@@ -1,4 +1,5 @@
 import { buildAssetUrl, SpriteManifestSchema, type SpriteManifest } from './manifest';
+import { loadTypeTilesAtlas, type TypeTilesAtlas } from './typeTiles';
 
 export interface LoadedSheet {
   image: HTMLImageElement;
@@ -11,6 +12,7 @@ export interface LoadedSheet {
 export interface LoadedSpritePack {
   manifest: SpriteManifest;
   sheets: Record<string, LoadedSheet>;
+  typeTiles: TypeTilesAtlas | null;
   hitTestPixel(
     clipName: string,
     frameIndex: number,
@@ -53,17 +55,20 @@ export async function loadSpritePack(skinDir = 'sprites/default-frog'): Promise<
   const manifest = SpriteManifestSchema.parse(await res.json());
 
   const sheets: Record<string, LoadedSheet> = {};
-  await Promise.all(
-    Object.entries(manifest.sheets).map(async ([sheetKey, fileName]) => {
-      const img = await loadImage(buildAssetUrl(`${skinDir}/${fileName}`));
-      sheets[sheetKey] = {
-        image: img,
-        width: img.naturalWidth,
-        height: img.naturalHeight,
-        pixels: extractPixels(img),
-      };
-    }),
-  );
+  const [, typeTiles] = await Promise.all([
+    Promise.all(
+      Object.entries(manifest.sheets).map(async ([sheetKey, fileName]) => {
+        const img = await loadImage(buildAssetUrl(`${skinDir}/${fileName}`));
+        sheets[sheetKey] = {
+          image: img,
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+          pixels: extractPixels(img),
+        };
+      }),
+    ),
+    loadTypeTilesAtlas(skinDir),
+  ]);
 
   const hitTestPixel: LoadedSpritePack['hitTestPixel'] = (
     clipName,
@@ -101,6 +106,7 @@ export async function loadSpritePack(skinDir = 'sprites/default-frog'): Promise<
   return {
     manifest,
     sheets,
+    typeTiles,
     hitTestPixel,
   };
 }

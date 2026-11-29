@@ -7,6 +7,7 @@ import type {
   TheaterParticle,
 } from './pixelTheater';
 import type { LoadedSpritePack } from './spriteLoader';
+import { drawTypeTile } from './typeTiles';
 
 export interface PixelFrogCanvasProps {
   pack: LoadedSpritePack;
@@ -271,6 +272,23 @@ export function PixelFrogCanvas({
     for (const p of theater.particles) {
       if (p.lifeMs >= p.maxLifeMs) continue;
       drawParticle(ctx, p, effectiveScale);
+    }
+
+    if (pack.typeTiles && theater.typeTiles.length > 0) {
+      for (const tile of theater.typeTiles) {
+        if (tile.lifeMs >= tile.maxLifeMs) continue;
+        drawTypeTile(
+          ctx,
+          tile.x,
+          tile.y,
+          tile.label,
+          tile.kind,
+          tile.lifeMs,
+          tile.maxLifeMs,
+          pack.typeTiles,
+          effectiveScale,
+        );
+      }
     }
   }, [pack, clipName, frameIndex, facing, hopOffsetY, theater, width, height, effectiveScale]);
 

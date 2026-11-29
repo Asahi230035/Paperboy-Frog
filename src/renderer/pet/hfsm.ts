@@ -14,7 +14,14 @@ export type PetActivity =
   | 'react_confused'
   | 'drag_dangle'
   | 'hold_paper'
-  | 'deliver_gift';
+  | 'deliver_gift'
+  | 'typing';
+
+export interface TypingKeystrokeInput {
+  hand: 'L' | 'R';
+  kind: 'key' | 'enter' | 'backspace' | 'space';
+  kpm: number;
+}
 
 export type AutonomousIdleActivity =
   'idle' | 'walk' | 'hop' | 'fishing' | 'nap' | 'read_paper' | 'search_peek' | 'react_confused';
@@ -56,7 +63,16 @@ const ACTIVITY_COOLDOWNS_MS: Record<Exclude<AutonomousIdleActivity, 'idle'>, num
 const EXIT_CLIP_BY_ACTIVITY: Partial<Record<PetActivity, string>> = {
   fishing: 'fish_exit',
   nap: 'nap_exit',
+  typing: 'type_exit',
 };
+
+const SEATED_TYPING_CLIPS = new Set<string>([
+  'type_ready',
+  'type_tap',
+  'type_burst',
+  'type_return',
+  'type_doze',
+]);
 
 /**
  * Normalized 100-point time-of-day probability tables for autonomous idle activities.
@@ -131,6 +147,13 @@ export class FrogHFSM {
   private queuedActivityAfterExit: PetActivity | null = null;
   private pausedForDialogue = false;
 
+  private typingMode = false;
+  private typingHoldMs = 0;
+  private typingReleaseMs = 0;
+  private typingIdleMs = 0;
+  private typingBurstKpm = 240;
+  private typingDozeAfterMs = 90_000;
+
   constructor(options: HfsmOptions) {
     this.manifest = options.manifest;
     this.rng = options.rng ?? Math.random;
@@ -161,6 +184,101 @@ export class FrogHFSM {
     return this.exploringActive;
   }
 
+  isTypingMode(): boolean {
+    return this.typingMode;
+  }
+
+  configureTyping(opts: { burstKpm?: number; dozeAfterSec?: number }): void {
+    if (typeof opts.burstKpm === 'number' && Number.isFinite(opts.burstKpm)) {
+      this.typingBurstKpm = Math.max(120, Math.min(600, opts.burstKpm));
+    }
+    if (typeof opts.dozeAfterSec === 'number' && Number.isFinite(opts.dozeAfterSec)) {
+      this.typingDozeAfterMs = Math.max(20, Math.min(600, opts.dozeAfterSec)) * 1000;
+    }
+  }
+
+  /**
+   * Switches between regular autonomous companion theater and typing-companion mode.
+   * Plays `type_enter` on entry (after any active fishing/nap exit) and `type_exit` on exit.
+   */
+  setTypingMode(active: boolean): void {
+    if (this.typingMode === active) return;
+    this.typingMode = active;
+    this.typingHoldMs = 0;
+    this.typingReleaseMs = 0;
+    this.typingIdleMs = 0;
+
+    if (active) {
+      if (this.activity === 'drag_dangle' || this.activity === 'deliver_gift') {
+        return;
+      }
+      this.transitionTo('typing');
+      return;
+    }
+
+    const returnTarget: PetActivity = this.pendingHoldPaper
+      ? 'hold_paper'
+      : this.exploringActive && this.manifest.clips.search_peek
+        ? 'search_peek'
+        : 'idle';
+
+    if (this.activity === 'typing') {
+      if (
+        (SEATED_TYPING_CLIPS.has(this.clipName) ||
+          (this.clipName === 'type_enter' && this.frameIndex >= 2)) &&
+        this.manifest.clips.type_exit
+      ) {
+        this.queuedActivityAfterExit = returnTarget;
+        this.setClip('type_exit');
+      } else {
+        this.queuedActivityAfterExit = null;
+        this.enterActivityImmediate(returnTarget);
+      }
+      return;
+    }
+
+    if (this.queuedActivityAfterExit === 'typing') {
+      this.queuedActivityAfterExit = returnTarget;
+    }
+  }
+
+  /**
+   * Input-driven keystroke handler while seated at the mini vintage typewriter.
+   */
+  onKeystroke(input: TypingKeystrokeInput): void {
+    if (!this.typingMode || this.activity !== 'typing') return;
+    if (this.clipName === 'type_enter' || this.clipName === 'type_exit') return;
+
+    this.typingIdleMs = 0;
+    this.typingReleaseMs = 0;
+
+    if (input.kind === 'enter' && this.manifest.clips.type_return) {
+      this.typingHoldMs = 0;
+      this.setClip('type_return');
+      return;
+    }
+
+    if (this.clipName === 'type_return' && this.frameIndex < 2) {
+      return;
+    }
+
+    if (input.kpm >= this.typingBurstKpm && this.manifest.clips.type_burst) {
+      this.typingHoldMs = 280;
+      if (this.clipName !== 'type_burst') {
+        this.setClip('type_burst');
+      }
+      return;
+    }
+
+    if (this.manifest.clips.type_tap) {
+      this.clipName = 'type_tap';
+      this.frameIndex = input.kind === 'space' ? 3 : input.hand === 'L' ? 1 : 2;
+      this.frameElapsedMs = 0;
+      this.clipElapsedMs = 0;
+      this.typingHoldMs = 135;
+    }
+  }
+
   setPausedForDialogue(paused: boolean): void {
     this.pausedForDialogue = paused;
     if (paused && (this.activity === 'walk' || this.activity === 'hop')) {
@@ -179,6 +297,8 @@ export class FrogHFSM {
     this.exploringActive = active;
     if (active) {
       if (
+        this.typingMode ||
+        this.activity === 'typing' ||
         this.activity === 'drag_dangle' ||
         this.activity === 'deliver_gift' ||
         this.activity === 'hold_paper' ||
@@ -196,13 +316,16 @@ export class FrogHFSM {
 
   /**
    * Notifies the frog that an edition is ready to claim.
-   * Gracefully plays exit animation if currently fishing or napping before holding the paper.
+   * While in typing mode, keeps typing uninterrupted (badge floats overhead until user clicks to claim).
+   * Otherwise gracefully plays exit animation if currently fishing or napping before holding the paper.
    */
   setPendingPaper(ready: boolean): void {
     this.pendingHoldPaper = ready;
     if (ready) {
       this.exploringActive = false;
       if (
+        this.typingMode ||
+        this.activity === 'typing' ||
         this.activity === 'drag_dangle' ||
         this.activity === 'deliver_gift' ||
         this.activity === 'hold_paper'
@@ -216,6 +339,7 @@ export class FrogHFSM {
   }
 
   private getReturnActivityAfterReaction(): PetActivity | null {
+    if (this.typingMode) return 'typing';
     if (this.pendingHoldPaper) return 'hold_paper';
     if (this.exploringActive && this.manifest.clips.search_peek) return 'search_peek';
     return null;
@@ -227,12 +351,16 @@ export class FrogHFSM {
       this.triggerDeliverGift();
       return;
     }
+    if (this.activity === 'typing') {
+      return;
+    }
     this.queuedActivityAfterExit = this.getReturnActivityAfterReaction();
     this.enterActivityImmediate('react_click');
   }
 
   triggerHappyHop(): void {
     if (this.activity === 'drag_dangle' || this.activity === 'deliver_gift') return;
+    if (this.activity === 'typing') return;
     this.queuedActivityAfterExit = this.getReturnActivityAfterReaction();
     if (this.manifest.clips.react_happy) {
       this.enterActivityImmediate('react_happy');
@@ -243,6 +371,7 @@ export class FrogHFSM {
 
   triggerTakeNote(): void {
     if (this.activity === 'drag_dangle' || this.activity === 'deliver_gift') return;
+    if (this.activity === 'typing') return;
     this.queuedActivityAfterExit = this.getReturnActivityAfterReaction();
     if (this.manifest.clips.react_note) {
       this.enterActivityImmediate('react_note');
@@ -253,6 +382,7 @@ export class FrogHFSM {
 
   triggerConfused(): void {
     if (this.activity === 'drag_dangle' || this.activity === 'deliver_gift') return;
+    if (this.activity === 'typing') return;
     this.queuedActivityAfterExit = this.getReturnActivityAfterReaction();
     if (this.manifest.clips.react_confused) {
       this.enterActivityImmediate('react_confused');
@@ -263,6 +393,7 @@ export class FrogHFSM {
 
   triggerSearchPeek(): void {
     if (this.activity === 'drag_dangle' || this.activity === 'deliver_gift') return;
+    if (this.activity === 'typing') return;
     if (this.manifest.clips.search_peek) {
       this.enterActivityImmediate('search_peek');
     }
@@ -271,6 +402,23 @@ export class FrogHFSM {
   triggerDeliverGift(): void {
     this.pendingHoldPaper = false;
     this.exploringActive = false;
+    if (this.activity === 'typing' && this.clipName === 'type_exit') {
+      // Already packing up the typewriter — queue delivery cleanly instead of aborting mid-transition
+      this.typingMode = false;
+      this.queuedActivityAfterExit = 'deliver_gift';
+      return;
+    }
+    if (
+      this.activity === 'typing' &&
+      SEATED_TYPING_CLIPS.has(this.clipName) &&
+      this.manifest.clips.type_exit
+    ) {
+      this.typingMode = false;
+      this.queuedActivityAfterExit = 'deliver_gift';
+      this.setClip('type_exit');
+      return;
+    }
+    this.typingMode = false;
     this.queuedActivityAfterExit = null;
     this.enterActivityImmediate('deliver_gift');
   }
@@ -282,13 +430,26 @@ export class FrogHFSM {
 
   endDrag(): void {
     if (this.activity !== 'drag_dangle') return;
-    if (this.pendingHoldPaper) {
+    if (this.typingMode) {
+      this.enterTypingReadyDirect();
+    } else if (this.pendingHoldPaper) {
       this.enterActivityImmediate('hold_paper');
     } else if (this.exploringActive && this.manifest.clips.search_peek) {
       this.enterActivityImmediate('search_peek');
     } else {
       this.enterActivityImmediate('idle');
     }
+  }
+
+  private enterTypingReadyDirect(): void {
+    this.activity = 'typing';
+    this.activityElapsedMs = 0;
+    this.facing = 'right';
+    this.typingHoldMs = 0;
+    this.typingReleaseMs = 0;
+    this.typingIdleMs = 0;
+    this.targetActivityDurationMs = Number.POSITIVE_INFINITY;
+    this.setClip(this.manifest.clips.type_ready ? 'type_ready' : 'idle_breathe');
   }
 
   /**
@@ -299,7 +460,8 @@ export class FrogHFSM {
     const exitClip = EXIT_CLIP_BY_ACTIVITY[this.activity];
     const inMainLoop =
       (this.activity === 'fishing' && this.clipName === 'fish_loop') ||
-      (this.activity === 'nap' && this.clipName === 'nap_loop');
+      (this.activity === 'nap' && this.clipName === 'nap_loop') ||
+      (this.activity === 'typing' && SEATED_TYPING_CLIPS.has(this.clipName));
 
     if (exitClip && inMainLoop && this.manifest.clips[exitClip]) {
       this.queuedActivityAfterExit = targetActivity;
@@ -324,18 +486,48 @@ export class FrogHFSM {
     const frameDurationMs = 1000 / clip.fps;
     let spawnDeliveryParticles = false;
 
-    while (this.frameElapsedMs >= frameDurationMs) {
-      this.frameElapsedMs -= frameDurationMs;
-      const nextFrame = this.frameIndex + 1;
+    if (this.activity === 'typing' && this.clipName === 'type_tap') {
+      // Input-driven frame hold & lift release (do not auto-cycle frames by fps)
+      if (this.typingHoldMs > 0) {
+        this.typingHoldMs = Math.max(0, this.typingHoldMs - clampedDt);
+        if (this.typingHoldMs === 0) {
+          this.frameIndex = 0;
+          this.typingReleaseMs = 85;
+        }
+      } else if (this.typingReleaseMs > 0) {
+        this.typingReleaseMs = Math.max(0, this.typingReleaseMs - clampedDt);
+        if (this.typingReleaseMs === 0) {
+          this.setClip(this.manifest.clips.type_ready ? 'type_ready' : 'idle_breathe');
+        }
+      }
+    } else {
+      while (this.frameElapsedMs >= frameDurationMs) {
+        this.frameElapsedMs -= frameDurationMs;
+        const nextFrame = this.frameIndex + 1;
 
-      if (nextFrame < clip.frames) {
-        this.frameIndex = nextFrame;
-      } else if (clip.loop) {
-        this.frameIndex = 0;
-        this.onLoopCycleComplete(clip);
-      } else {
-        this.onNonLoopClipComplete(clip);
-        break;
+        if (nextFrame < clip.frames) {
+          this.frameIndex = nextFrame;
+        } else if (clip.loop) {
+          this.frameIndex = 0;
+          this.onLoopCycleComplete(clip);
+        } else {
+          this.onNonLoopClipComplete(clip);
+          break;
+        }
+      }
+
+      if (this.activity === 'typing') {
+        if (this.clipName === 'type_burst') {
+          this.typingHoldMs = Math.max(0, this.typingHoldMs - clampedDt);
+          if (this.typingHoldMs === 0 && this.manifest.clips.type_ready) {
+            this.setClip('type_ready');
+          }
+        } else if (this.clipName === 'type_ready') {
+          this.typingIdleMs += clampedDt;
+          if (this.typingIdleMs >= this.typingDozeAfterMs && this.manifest.clips.type_doze) {
+            this.setClip('type_doze');
+          }
+        }
       }
     }
 
@@ -371,7 +563,11 @@ export class FrogHFSM {
   }
 
   private onLoopCycleComplete(clip: ClipDefinition): void {
-    if (this.activity === 'drag_dangle' || this.activity === 'hold_paper') {
+    if (
+      this.activity === 'drag_dangle' ||
+      this.activity === 'hold_paper' ||
+      this.activity === 'typing'
+    ) {
       return;
     }
 
@@ -429,7 +625,9 @@ export class FrogHFSM {
   private onNonLoopClipComplete(clip: ClipDefinition): void {
     // Finished an exit clip and have a queued target?
     if (
-      (this.clipName === 'fish_exit' || this.clipName === 'nap_exit') &&
+      (this.clipName === 'fish_exit' ||
+        this.clipName === 'nap_exit' ||
+        this.clipName === 'type_exit') &&
       this.queuedActivityAfterExit
     ) {
       const next = this.queuedActivityAfterExit;
@@ -459,7 +657,7 @@ export class FrogHFSM {
     }
 
     if (this.activity === 'deliver_gift') {
-      this.enterActivityImmediate('idle');
+      this.enterActivityImmediate(this.typingMode ? 'typing' : 'idle');
       return;
     }
 
@@ -558,6 +756,20 @@ export class FrogHFSM {
       case 'deliver_gift':
         this.targetActivityDurationMs = 1_400;
         this.setClip('deliver_gift');
+        break;
+      case 'typing':
+        this.facing = 'right';
+        this.typingHoldMs = 0;
+        this.typingReleaseMs = 0;
+        this.typingIdleMs = 0;
+        this.targetActivityDurationMs = Number.POSITIVE_INFINITY;
+        this.setClip(
+          this.manifest.clips.type_enter
+            ? 'type_enter'
+            : this.manifest.clips.type_ready
+              ? 'type_ready'
+              : 'idle_breathe',
+        );
         break;
     }
   }

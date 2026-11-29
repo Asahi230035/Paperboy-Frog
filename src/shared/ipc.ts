@@ -24,11 +24,14 @@ import type {
   PersonaSaveCustomInput,
   PersonaSummary,
   PetIgnoreMouseInput,
+  PetModeSetInput,
   PetMoveInput,
   PetPlacementInfo,
   SecretPayload,
   SecretStatus,
   TaskIdInput,
+  TypingMonitorStatus,
+  TypingStats,
   WorkerEvent,
 } from './types';
 
@@ -71,6 +74,11 @@ export const IPC_CHANNELS = {
   PET_MOVE_BY: 'pet:move-by',
   PET_GET_PLACEMENT: 'pet:get-placement',
   PET_RESET_POSITION: 'pet:reset-position',
+  PET_GET_MODE: 'pet:get-mode',
+  PET_SET_MODE: 'pet:set-mode',
+  PET_OPEN_ACCESSIBILITY: 'pet:open-accessibility',
+  PET_GET_TYPING_STATS: 'pet:get-typing-stats',
+  PET_RESET_TYPING_STATS: 'pet:reset-typing-stats',
   WINDOW_OPEN_SETTINGS: 'window:open-settings',
   APP_QUIT: 'app:quit',
   EVENT_PUSH: 'event:push',
@@ -314,6 +322,11 @@ export interface PaperboyBridgeApi {
   movePetBy(input: PetMoveInput): Promise<PetPlacementInfo>;
   getPetPlacement(): Promise<PetPlacementInfo>;
   resetPetPosition(): Promise<PetPlacementInfo>;
+  getPetMode(): Promise<TypingMonitorStatus>;
+  setPetMode(input: PetModeSetInput): Promise<TypingMonitorStatus>;
+  openAccessibilitySettings(): Promise<{ opened: boolean }>;
+  getTypingStats(): Promise<TypingStats>;
+  resetTypingStats(): Promise<TypingStats>;
   openSettingsWindow(): Promise<void>;
   quitApp(): Promise<void>;
   onEvent(listener: (event: WorkerEvent) => void): () => void;

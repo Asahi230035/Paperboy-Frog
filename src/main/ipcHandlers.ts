@@ -18,6 +18,7 @@ import {
   PersonaDeleteCustomInputSchema,
   PersonaSaveCustomInputSchema,
   PetIgnoreMouseInputSchema,
+  PetModeSetInputSchema,
   PetMoveInputSchema,
   SecretPayloadSchema,
   TaskIdInputSchema,
@@ -31,6 +32,8 @@ import { resolveRendererHtmlPath } from './paths';
 import type { PetWindowController } from './petWindow';
 import type { SecretStore } from './secretStore';
 import type { SettingsStore } from './settingsStore';
+import type { TypingMonitor } from './typingMonitor';
+import type { TypingStatsStore } from './typingStatsStore';
 import type { WorkerManager } from './workerManager';
 
 export interface IpcDependencies {
@@ -38,6 +41,9 @@ export interface IpcDependencies {
   secretStore: SecretStore;
   settingsStore: SettingsStore;
   petWindow: PetWindowController;
+  typingMonitor: TypingMonitor;
+  typingStatsStore: TypingStatsStore;
+  onTypingStatsChanged?: () => void;
   onPendingEditionsChanged?: (hasPending: boolean) => void;
   onAudioMutedChanged?: (muted: boolean) => void;
   openSettingsWindow: () => void;
@@ -85,6 +91,9 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     secretStore,
     settingsStore,
     petWindow,
+    typingMonitor,
+    typingStatsStore,
+    onTypingStatsChanged,
     onPendingEditionsChanged,
     onAudioMutedChanged,
     openSettingsWindow,
@@ -365,6 +374,29 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
 
   handleTrustedIpc(IPC_CHANNELS.PET_RESET_POSITION, async () => {
     return petWindow.resetPosition();
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.PET_GET_MODE, async () => {
+    return typingMonitor.getStatus();
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.PET_SET_MODE, async (_event, rawInput) => {
+    const input = PetModeSetInputSchema.parse(rawInput);
+    return typingMonitor.setMode(input.mode, input.promptAccessibility);
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.PET_OPEN_ACCESSIBILITY, async () => {
+    return typingMonitor.openAccessibilitySettings();
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.PET_GET_TYPING_STATS, async () => {
+    return typingStatsStore.get();
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.PET_RESET_TYPING_STATS, async () => {
+    const reset = typingStatsStore.reset();
+    onTypingStatsChanged?.();
+    return reset;
   });
 
   handleTrustedIpc(IPC_CHANNELS.WINDOW_OPEN_SETTINGS, async () => {

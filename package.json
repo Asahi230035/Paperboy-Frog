@@ -1,6 +1,6 @@
 {
   "name": "paperboy-frog",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "author": "Asahi230035",
@@ -68,5 +68,8 @@
     "typescript-eslint": "^8.30.1",
     "vite": "^6.2.6",
     "vitest": "^3.1.2"
+  },
+  "optionalDependencies": {
+    "uiohook-napi": "^1.5.5"
   }
 }

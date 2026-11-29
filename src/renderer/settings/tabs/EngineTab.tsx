@@ -1,4 +1,13 @@
-import type { AppSettings, AudioSettings, EngineHealth, SecretStatus } from '@shared/types';
+import type {
+  AppSettings,
+  AudioSettings,
+  EngineHealth,
+  SecretStatus,
+  TypingMonitorStatus,
+  TypingSettings,
+  TypingStats,
+  TypingTileDisplayMode,
+} from '@shared/types';
 import type { SoundEffectId } from '../../audio/soundManager';
 
 const ENGINE_STATUS_LABELS: Record<EngineHealth['status'], string> = {
@@ -11,11 +20,18 @@ const ENGINE_STATUS_LABELS: Record<EngineHealth['status'], string> = {
 
 export interface EngineTabProps {
   audio: AudioSettings;
+  typing: TypingSettings;
+  typingStatus: TypingMonitorStatus | null;
+  typingStats: TypingStats | null;
   health: EngineHealth | null;
   settings: AppSettings | null;
   secretStatus: SecretStatus | null;
   busy: boolean;
   onUpdateAudioPatch: (patch: Partial<AudioSettings>) => void;
+  onUpdateTypingPatch: (patch: Partial<TypingSettings>) => void;
+  onToggleTypingMode: () => void;
+  onOpenAccessibilitySettings: () => void;
+  onResetTypingStats: () => void;
   onPreviewSound: (effect: SoundEffectId) => void;
   onResetPetPosition: () => void;
   onRestartWorker: () => void;
@@ -23,17 +39,153 @@ export interface EngineTabProps {
 
 export function EngineTab({
   audio,
+  typing,
+  typingStatus,
+  typingStats,
   health,
   settings,
   secretStatus,
   busy,
   onUpdateAudioPatch,
+  onUpdateTypingPatch,
+  onToggleTypingMode,
+  onOpenAccessibilitySettings,
+  onResetTypingStats,
   onPreviewSound,
   onResetPetPosition,
   onRestartWorker,
 }: EngineTabProps) {
+  const isTypingActive = typingStatus?.mode === 'typing';
+  const typingSourceLabel = !isTypingActive
+    ? '未开启（日常陪伴模式）'
+    : typingStatus?.source === 'global'
+      ? '全局键盘实时同步中'
+      : typingStatus?.needsAccessibilityPrompt
+        ? '节奏演示中（未授予系统辅助功能权限）'
+        : '节奏演示中';
+
   return (
     <>
+      <section className="card">
+        <div className="card-head">
+          <h2>桌面打字陪伴（复古打字机）</h2>
+          <div className="inline-actions">
+            {typingStatus?.needsAccessibilityPrompt && (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy}
+                onClick={onOpenAccessibilitySettings}
+              >
+                打开辅助功能授权
+              </button>
+            )}
+            <button
+              type="button"
+              className={isTypingActive ? 'btn-secondary' : 'btn-primary'}
+              disabled={busy}
+              onClick={onToggleTypingMode}
+            >
+              {isTypingActive ? '退出打字模式' : '开启打字模式'}
+            </button>
+          </div>
+        </div>
+
+        <div className="field-grid">
+          <label className="field">
+            <span>活字铅块显示（隐私档位）</span>
+            <select
+              aria-label="活字铅块显示"
+              value={typing.tileDisplayMode}
+              onChange={(e) =>
+                onUpdateTypingPatch({ tileDisplayMode: e.target.value as TypingTileDisplayMode })
+              }
+            >
+              <option value="real">真实键帽（默认 · 密码框由系统自动屏蔽）</option>
+              <option value="random">随机报社活字（仅显示动效，不显真实键帽）</option>
+              <option value="off">关闭活字弹出（仅小青蛙敲打字机动作）</option>
+            </select>
+          </label>
+
+          <div className="field">
+            <span>当前同步状态与试听</span>
+            <div className="inline-actions">
+              <span className="muted-tag" style={{ margin: 0 }}>
+                {typingSourceLabel}
+              </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => onPreviewSound('type_clack')}
+              >
+                打字敲键
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => onPreviewSound('type_bell')}
+              >
+                回车叮
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="audio-toggle-grid">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={typing.showCounter}
+              onChange={(e) => onUpdateTypingPatch({ showCounter: e.target.checked })}
+            />
+            <span>显示复古长期打字计数器（默认显示永久累计，左键可切换 累计 / 今日 / 手速）</span>
+          </label>
+
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={typing.enableTypingSound}
+              onChange={(e) => onUpdateTypingPatch({ enableTypingSound: e.target.checked })}
+            />
+            <span>打字陪伴时播放柔和复古打字机拟音（默认关闭，避免与实体键盘重叠）</span>
+          </label>
+        </div>
+
+        <dl className="meta-grid" style={{ marginTop: 10 }}>
+          <div>
+            <dt>永久累计敲击</dt>
+            <dd>{(typingStats?.totalKeystrokes ?? 0).toLocaleString('en-US')} 次</dd>
+          </div>
+          <div>
+            <dt>今日敲击</dt>
+            <dd>{(typingStats?.todayKeystrokes ?? 0).toLocaleString('en-US')} 次</dd>
+          </div>
+          <div>
+            <dt>累计回车</dt>
+            <dd>{(typingStats?.totalEnters ?? 0).toLocaleString('en-US')} 次</dd>
+          </div>
+          <div>
+            <dt>历史最高手速</dt>
+            <dd>{typingStats?.peakKpm ?? 0} KPM</dd>
+          </div>
+        </dl>
+
+        <div className="inline-actions" style={{ justifyContent: 'space-between', marginTop: 8 }}>
+          <p className="muted-tag" style={{ margin: 0 }}>
+            数据原子化持久保存于本地
+            typing_stats.json（含按日历史，供后续成就/周报功能复用）；绝不记录任何按键内容。
+          </p>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy || (typingStats?.totalKeystrokes ?? 0) === 0}
+            onClick={onResetTypingStats}
+          >
+            清零累计统计
+          </button>
+        </div>
+      </section>
+
       <section className="card">
         <div className="card-head">
           <h2>治愈系像素音效与夜间免打扰</h2>

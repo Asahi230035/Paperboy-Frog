@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { TypingStatsStore } from '../src/main/typingStatsStore';
 import { UiManifestSchema } from '../src/renderer/bubble/uiAssets';
 import { FrogHFSM, getTimeOfDayWeights } from '../src/renderer/pet/hfsm';
 import { SpriteManifestSchema } from '../src/renderer/pet/manifest';
@@ -10,8 +12,15 @@ import {
   pickPettingReactionLine,
   PixelTheaterEngine,
 } from '../src/renderer/pet/pixelTheater';
+import { computeSteppedTileAlpha, TypeTilesAtlasSchema } from '../src/renderer/pet/typeTiles';
+import {
+  applyTilePrivacyMode,
+  isTypingMilestone,
+  mapUiohookKeycode,
+} from '../src/shared/typingKeys';
 
 const spriteManifestPath = resolve(process.cwd(), 'assets/sprites/default-frog/manifest.json');
+const typeTilesPath = resolve(process.cwd(), 'assets/sprites/default-frog/type_tiles.json');
 const uiManifestPath = resolve(process.cwd(), 'assets/ui/ui_manifest.json');
 const realSpriteManifest = SpriteManifestSchema.parse(
   JSON.parse(readFileSync(spriteManifestPath, 'utf8')),
@@ -202,5 +211,174 @@ describe('Asset manifests & FrogHFSM', () => {
     const daySnap = dayTheater.tick(50, 'read_paper', 'read_paper', 'left');
     expect(daySnap.isNight).toBe(false);
     expect(daySnap.fireflies).toHaveLength(0);
+  });
+
+  it('validates v1.2.0 typing sheet, type_tiles.json, and full FrogHFSM typing lifecycle', () => {
+    expect(realSpriteManifest.sheets.typing).toBe('frog_typing.png');
+    expect(realSpriteManifest.clips.type_enter?.frames).toBe(6);
+    expect(realSpriteManifest.clips.type_exit?.frames).toBe(6);
+    const tilesAtlas = TypeTilesAtlasSchema.parse(JSON.parse(readFileSync(typeTilesPath, 'utf8')));
+    expect(tilesAtlas.glyphs.A).toHaveLength(7);
+    expect(tilesAtlas.glyphs.ENTER).toHaveLength(7);
+
+    const hfsm = new FrogHFSM({
+      manifest: realSpriteManifest,
+      rng: () => 0.5,
+      getHour: () => 15,
+    });
+    hfsm.configureTyping({ burstKpm: 240, dozeAfterSec: 20 });
+
+    // Enter typing from fishing_loop -> plays fish_exit first, then type_enter -> type_ready
+    hfsm.transitionTo('fishing');
+    for (let i = 0; i < 8; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('fish_loop');
+
+    hfsm.setTypingMode(true);
+    expect(hfsm.getClipName()).toBe('fish_exit');
+    for (let i = 0; i < 6; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('type_enter');
+    expect(hfsm.getFacing()).toBe('right');
+
+    // Finish type_enter (6 frames @ 5fps = 1200ms) -> type_ready
+    for (let i = 0; i < 13; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('type_ready');
+
+    // Input-driven type_tap frames: L -> 1, R -> 2, space -> 3, then lift -> 0 -> type_ready
+    hfsm.onKeystroke({ hand: 'L', kind: 'key', kpm: 120 });
+    expect(hfsm.getClipName()).toBe('type_tap');
+    expect(hfsm.getFrameIndex()).toBe(1);
+
+    hfsm.onKeystroke({ hand: 'R', kind: 'key', kpm: 130 });
+    expect(hfsm.getFrameIndex()).toBe(2);
+
+    hfsm.onKeystroke({ hand: 'R', kind: 'space', kpm: 140 });
+    expect(hfsm.getFrameIndex()).toBe(3);
+
+    // After hold (135ms) -> hands up (0), then after release (85ms) -> type_ready
+    hfsm.tick(140);
+    expect(hfsm.getClipName()).toBe('type_tap');
+    expect(hfsm.getFrameIndex()).toBe(0);
+    hfsm.tick(90);
+    expect(hfsm.getClipName()).toBe('type_ready');
+
+    // High KPM -> type_burst -> decays back to type_ready
+    hfsm.onKeystroke({ hand: 'L', kind: 'key', kpm: 300 });
+    expect(hfsm.getClipName()).toBe('type_burst');
+    for (let i = 0; i < 4; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('type_ready');
+
+    // Enter -> type_return -> returns to type_ready
+    hfsm.onKeystroke({ hand: 'R', kind: 'enter', kpm: 150 });
+    expect(hfsm.getClipName()).toBe('type_return');
+    for (let i = 0; i < 6; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('type_ready');
+
+    // Idle >= 20s -> type_doze; keystroke wakes immediately
+    for (let i = 0; i < 105; i += 1) hfsm.tick(200);
+    expect(hfsm.getClipName()).toBe('type_doze');
+    hfsm.onKeystroke({ hand: 'L', kind: 'key', kpm: 100 });
+    expect(hfsm.getClipName()).toBe('type_tap');
+    hfsm.tick(150);
+    hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('type_ready');
+
+    // Dragging interrupts to drag_dangle and returns straight to type_ready (not type_enter)
+    hfsm.startDrag();
+    expect(hfsm.getClipName()).toBe('drag_dangle');
+    hfsm.endDrag();
+    expect(hfsm.getClipName()).toBe('type_ready');
+
+    // Pending edition while typing does NOT interrupt typing posture; clicking claims via type_exit -> deliver_gift
+    hfsm.setPendingPaper(true);
+    expect(hfsm.getClipName()).toBe('type_ready');
+    expect(hfsm.hasPendingPaper()).toBe(true);
+
+    hfsm.triggerClickReaction();
+    expect(hfsm.getClipName()).toBe('type_exit');
+    // Re-triggering deliver while already playing type_exit must NOT abort the transition
+    hfsm.triggerDeliverGift();
+    expect(hfsm.getClipName()).toBe('type_exit');
+    for (let i = 0; i < 11; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('deliver_gift');
+    for (let i = 0; i < 13; i += 1) hfsm.tick(100);
+    expect(hfsm.getClipName()).toBe('idle_breathe');
+    expect(hfsm.isTypingMode()).toBe(false);
+  });
+
+  it('spawns capped movable-type tiles and enforces keycode mapping & privacy modes', () => {
+    const theater = new PixelTheaterEngine({
+      pivotX: 48,
+      pivotY: 88,
+      rng: () => 0.4,
+      getHour: () => 14,
+    });
+
+    for (const ch of ['P', 'A', 'P', 'E', 'R', 'B', 'O', 'Y', 'F', 'R']) {
+      theater.spawnTypeTile(ch, 'key', 'right');
+    }
+    const snap = theater.tick(50, 'typing', 'type_tap', 'right');
+    expect(snap.typeTiles.length).toBeLessThanOrEqual(8);
+
+    // Enter spawns golden carriage-bell sparkles + ENTER tile
+    theater.spawnTypeTile('ENTER', 'enter', 'right');
+    const afterEnter = theater.tick(50, 'typing', 'type_return', 'right');
+    expect(afterEnter.particles.some((p) => p.kind === 'sparkle')).toBe(true);
+    expect(afterEnter.typeTiles.some((t) => t.kind === 'enter')).toBe(true);
+
+    expect(computeSteppedTileAlpha(0, 1400)).toBe(1);
+    expect(computeSteppedTileAlpha(1200, 1400)).toBeLessThan(0.5);
+
+    // Hardware keycode mapping & privacy modes
+    const keyA = mapUiohookKeycode(30);
+    expect(keyA).toEqual({ hand: 'L', kind: 'key', label: 'A' });
+    expect(mapUiohookKeycode(42)).toBeNull(); // Left Shift ignored
+    expect(applyTilePrivacyMode(keyA!, 'real')).toBe('A');
+    expect(applyTilePrivacyMode(keyA!, 'off')).toBe('');
+    expect(applyTilePrivacyMode(keyA!, 'random', () => 0)).toBe('P');
+
+    // Long-term durable TypingStatsStore persistence, cross-day rollover & milestone checks
+    const tempDir = mkdtempSync(join(tmpdir(), 'paperboy-typing-stats-'));
+    try {
+      const statsPath = join(tempDir, 'typing_stats.json');
+      const day1 = new Date('2026-11-29T10:00:00');
+      const day2 = new Date('2026-11-30T09:00:00');
+
+      const store1 = new TypingStatsStore(statsPath);
+      store1.recordKeystroke({ kind: 'key', kpm: 180 }, day1);
+      store1.recordKeystroke({ kind: 'enter', kpm: 260 }, day1);
+      store1.flush();
+
+      // Reload from disk in a fresh store instance (simulating app restart)
+      const store2 = new TypingStatsStore(statsPath);
+      const loadedDay1 = store2.get(day1);
+      expect(loadedDay1.totalKeystrokes).toBe(2);
+      expect(loadedDay1.todayKeystrokes).toBe(2);
+      expect(loadedDay1.totalEnters).toBe(1);
+      expect(loadedDay1.peakKpm).toBe(260);
+      expect(loadedDay1.dailyHistory['2026-11-29']).toBe(2);
+
+      // Next day: totalKeystrokes stays cumulative while todayKeystrokes rolls over
+      const onDay2 = store2.recordKeystroke({ kind: 'key', kpm: 150 }, day2);
+      expect(onDay2.totalKeystrokes).toBe(3);
+      expect(onDay2.todayKeystrokes).toBe(1);
+      expect(onDay2.dailyHistory['2026-11-29']).toBe(2);
+      expect(onDay2.dailyHistory['2026-11-30']).toBe(1);
+      expect(onDay2.peakKpm).toBe(260);
+
+      // Explicit reset clears durable store cleanly
+      const cleared = store2.reset(day2);
+      expect(cleared.totalKeystrokes).toBe(0);
+      expect(cleared.todayKeystrokes).toBe(0);
+      expect(Object.keys(cleared.dailyHistory)).toHaveLength(0);
+
+      expect(isTypingMilestone(100)).toBe(true);
+      expect(isTypingMilestone(500)).toBe(true);
+      expect(isTypingMilestone(1000)).toBe(true);
+      expect(isTypingMilestone(5000)).toBe(true);
+      expect(isTypingMilestone(10000)).toBe(true);
+      expect(isTypingMilestone(101)).toBe(false);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

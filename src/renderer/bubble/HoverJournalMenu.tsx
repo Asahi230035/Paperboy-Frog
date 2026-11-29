@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import type { PetMode } from '@shared/types';
 import { PixelIcon } from './PixelIcon';
 import type { LoadedUiAssets } from './uiAssets';
 
@@ -7,10 +8,12 @@ export interface HoverJournalMenuProps {
   visible: boolean;
   expanded: boolean;
   audioMuted: boolean;
+  petMode: PetMode;
   pendingCount: number;
   onToggleExpand: () => void;
   onClaimPending: () => void;
   onChat: () => void;
+  onToggleTypingMode: () => void;
   onPetFrog: () => void;
   onToggleMute: () => void;
   onOpenSettings: () => void;
@@ -27,10 +30,12 @@ export function HoverJournalMenu({
   visible,
   expanded,
   audioMuted,
+  petMode,
   pendingCount,
   onToggleExpand,
   onClaimPending,
   onChat,
+  onToggleTypingMode,
   onPetFrog,
   onToggleMute,
   onOpenSettings,
@@ -68,6 +73,15 @@ export function HoverJournalMenu({
           <button type="button" role="menuitem" onClick={onChat}>
             <PixelIcon ui={ui} name="frog_avatar_happy" scale={1} />
             <span>和小青蛙聊聊</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={petMode === 'typing' ? 'highlight' : undefined}
+            onClick={onToggleTypingMode}
+          >
+            <PixelIcon ui={ui} name="format_newspaper" scale={1} />
+            <span>{petMode === 'typing' ? '结束打字陪伴' : '开启打字陪伴'}</span>
           </button>
           <button type="button" role="menuitem" onClick={onPetFrog}>
             <PixelIcon ui={ui} name="vote_up" scale={1} />

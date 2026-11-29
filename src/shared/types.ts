@@ -47,6 +47,18 @@ export const AudioSettingsSchema = z.object({
 });
 export type AudioSettings = z.infer<typeof AudioSettingsSchema>;
 
+export const TypingTileDisplayModeSchema = z.enum(['real', 'random', 'off']);
+export type TypingTileDisplayMode = z.infer<typeof TypingTileDisplayModeSchema>;
+
+export const TypingSettingsSchema = z.object({
+  tileDisplayMode: TypingTileDisplayModeSchema.default('real'),
+  showCounter: z.boolean().default(true),
+  enableTypingSound: z.boolean().default(false),
+  burstKpm: z.number().int().min(120).max(600).default(240),
+  dozeAfterSec: z.number().int().min(20).max(600).default(90),
+});
+export type TypingSettings = z.infer<typeof TypingSettingsSchema>;
+
 export const AppSettingsSchema = z.object({
   personaId: z.string().trim().min(1).default('gentle_traveler'),
   outputLanguage: EditorialLanguageSchema.default('zh'),
@@ -54,6 +66,7 @@ export const AppSettingsSchema = z.object({
   autoOpenPdf: z.boolean().default(true),
   llm: LlmConfigSchema.default({}),
   audio: AudioSettingsSchema.default({}),
+  typing: TypingSettingsSchema.default({}),
 });
 export type AppSettings = z.infer<typeof AppSettingsSchema>;
 
@@ -64,6 +77,7 @@ export const AppSettingsPatchSchema = z.object({
   autoOpenPdf: z.boolean().optional(),
   llm: LlmConfigSchema.partial().optional(),
   audio: AudioSettingsSchema.partial().optional(),
+  typing: TypingSettingsSchema.partial().optional(),
 });
 export type AppSettingsPatch = z.infer<typeof AppSettingsPatchSchema>;
 
@@ -377,6 +391,47 @@ export const PetIgnoreMouseInputSchema = z.object({
 });
 export type PetIgnoreMouseInput = z.infer<typeof PetIgnoreMouseInputSchema>;
 
+export const PetModeSchema = z.enum(['companion', 'typing']);
+export type PetMode = z.infer<typeof PetModeSchema>;
+
+export const PetModeSetInputSchema = z.object({
+  mode: PetModeSchema,
+  promptAccessibility: z.boolean().default(false),
+});
+export type PetModeSetInput = z.infer<typeof PetModeSetInputSchema>;
+
+export const TypingMonitorStatusSchema = z.object({
+  mode: PetModeSchema,
+  source: z.enum(['global', 'demo', 'inactive']),
+  permissionGranted: z.boolean(),
+  hookAvailable: z.boolean(),
+  needsAccessibilityPrompt: z.boolean(),
+});
+export type TypingMonitorStatus = z.infer<typeof TypingMonitorStatusSchema>;
+
+export const PetTypingKeyEventSchema = z.object({
+  hand: z.enum(['L', 'R']),
+  kind: z.enum(['key', 'enter', 'backspace', 'space']),
+  label: z.string().max(12),
+  kpm: z.number().nonnegative(),
+  demo: z.boolean().default(false),
+  totalKeystrokes: z.number().int().nonnegative().optional(),
+  todayKeystrokes: z.number().int().nonnegative().optional(),
+});
+export type PetTypingKeyEvent = z.infer<typeof PetTypingKeyEventSchema>;
+
+export const TypingStatsSchema = z.object({
+  totalKeystrokes: z.number().int().nonnegative().default(0),
+  todayKeystrokes: z.number().int().nonnegative().default(0),
+  todayDate: z.string().default(''),
+  totalEnters: z.number().int().nonnegative().default(0),
+  peakKpm: z.number().int().nonnegative().default(0),
+  dailyHistory: z.record(z.number().int().nonnegative()).default({}),
+  firstTypedAt: z.string().nullable().default(null),
+  lastTypedAt: z.string().nullable().default(null),
+});
+export type TypingStats = z.infer<typeof TypingStatsSchema>;
+
 export const WorkerEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('engine.status'),
@@ -429,6 +484,18 @@ export const WorkerEventSchema = z.discriminatedUnion('type', [
       miniBubbleText: z.string().optional(),
       durationMs: z.number().int().positive().default(3000),
     }),
+  }),
+  z.object({
+    type: z.literal('pet.mode'),
+    payload: TypingMonitorStatusSchema,
+  }),
+  z.object({
+    type: z.literal('pet.typing'),
+    payload: PetTypingKeyEventSchema,
+  }),
+  z.object({
+    type: z.literal('pet.typing_stats'),
+    payload: TypingStatsSchema,
   }),
 ]);
 export type WorkerEvent = z.infer<typeof WorkerEventSchema>;
