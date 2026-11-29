@@ -133,7 +133,7 @@ pnpm dev
 | `pnpm package:win` | 打包 Windows 桌面应用（NSIS 安装包与绿色便携版 `.exe`，输出至 `release/`） |
 | `pnpm package:dir` | 仅打包免安装解压目录，用于本地快速启动冒烟测试 |
 
-> **自动构建 Release**：推送形如 `v0.1.0` 的 Git Tag（或在 GitHub Actions 中手动触发 `Build & Release Desktop Apps` 工作流）即可在云端同时构建 macOS（Apple Silicon / Intel）与 Windows（x64）安装包并自动挂载至 GitHub Release。未签名 macOS 包首次打开若提示无法验证开发者，可右键 → 打开或执行 `xattr -cr "/Applications/Paperboy Frog.app"`。
+
 
 ---
 
