@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  DEFAULT_STAMP_CHARGE_TARGET,
+  getEffectiveStampChargeTarget,
   isTypingMilestone,
+  TreasureStateSchema,
   TypingSettingsSchema,
   TypingStatsSchema,
   type BubbleDirection,
@@ -8,9 +11,12 @@ import {
   type PersonaSummary,
   type PetMode,
   type QuickReply,
+  type TreasureDrawOutcome,
+  type TreasureState,
   type TypingMonitorStatus,
   type TypingSettings,
   type TypingStats,
+  type WearableSlot,
 } from '@shared/index';
 import { sharedSoundManager } from '../audio/soundManager';
 import { getPaperboyApi } from '../services/ipcClient';
@@ -18,8 +24,11 @@ import { GuidedBubble, type BubbleHistoryItem } from '../bubble/GuidedBubble';
 import { HoldPaperBadge } from '../bubble/HoldPaperBadge';
 import { HoverJournalMenu } from '../bubble/HoverJournalMenu';
 import { MiniToastBubble } from '../bubble/MiniToastBubble';
+import { ParcelReadyBadge } from '../bubble/ParcelReadyBadge';
+import { ParcelRevealCard } from '../bubble/ParcelRevealCard';
 import { TypingCounterPill } from '../bubble/TypingCounterPill';
 import { loadUiAssets, type LoadedUiAssets } from '../bubble/uiAssets';
+import { loadTreasureAssets, type LoadedTreasureAssets } from './accessoryRenderer';
 import { FrogHFSM, type FacingDirection, type PetActivity } from './hfsm';
 import { PixelFrogCanvas } from './PixelFrogCanvas';
 import {
@@ -84,6 +93,12 @@ const EMPTY_THEATER: PixelTheaterSnapshot = {
 export function PetStage() {
   const [pack, setPack] = useState<LoadedSpritePack | null>(null);
   const [ui, setUi] = useState<LoadedUiAssets | null>(null);
+  const [treasureAssets, setTreasureAssets] = useState<LoadedTreasureAssets | null>(null);
+  const [treasureState, setTreasureState] = useState<TreasureState>(() =>
+    TreasureStateSchema.parse({}),
+  );
+  const [stampTarget, setStampTarget] = useState<number>(DEFAULT_STAMP_CHARGE_TARGET);
+  const [revealedOutcome, setRevealedOutcome] = useState<TreasureDrawOutcome | null>(null);
   const [frame, setFrame] = useState<FrameSnapshot>({
     clipName: 'idle_breathe',
     frameIndex: 0,
@@ -136,13 +151,25 @@ export function PetStage() {
   const frameRef = useRef<FrameSnapshot>(frame);
   const ignoreMouseRef = useRef<boolean>(true);
   const toastTimerRef = useRef<number | null>(null);
+  const revealTimerRef = useRef<number | null>(null);
   const hoverFadeTimerRef = useRef<number | null>(null);
   const kpmDecayTimerRef = useRef<number | null>(null);
   const claimingRef = useRef<boolean>(false);
+  const openingParcelRef = useRef<boolean>(false);
   const personaRef = useRef<PersonaSummary | null>(null);
   const typingSettingsRef = useRef<TypingSettings>(TypingSettingsSchema.parse({}));
+  const treasureStateRef = useRef<TreasureState>(treasureState);
   const lastClickAtRef = useRef<number>(0);
   const lastTheaterPaintRef = useRef<number>(0);
+
+  const applyTreasureState = useCallback((next: TreasureState) => {
+    treasureStateRef.current = next;
+    setTreasureState(next);
+    theaterRef.current?.setActiveAura(next.equipped.aura);
+    setStampTarget(
+      getEffectiveStampChargeTarget(typingSettingsRef.current.stampChargeTarget, next),
+    );
+  }, []);
 
   const applyPersona = useCallback((persona: PersonaSummary) => {
     personaRef.current = persona;
@@ -214,11 +241,11 @@ export function PetStage() {
     }
   }, [applyPlacement]);
 
-  // Load sprite sheets + 9-slice UI assets + restore any unclaimed edition from SQLite
+  // Load sprite sheets + 9-slice UI assets + treasure atlas + restore unclaimed state
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([loadSpritePack(), loadUiAssets()])
-      .then(([loadedPack, loadedUi]) => {
+    void Promise.all([loadSpritePack(), loadUiAssets(), loadTreasureAssets().catch(() => null)])
+      .then(([loadedPack, loadedUi, loadedTreasure]) => {
         if (cancelled) return;
         packRef.current = loadedPack;
         const hfsm = new FrogHFSM({ manifest: loadedPack.manifest });
@@ -229,6 +256,7 @@ export function PetStage() {
         });
         setPack(loadedPack);
         setUi(loadedUi);
+        setTreasureAssets(loadedTreasure);
         void refreshPlacement();
         void getPaperboyApi()
           .getSettings()
@@ -238,10 +266,24 @@ export function PetStage() {
               setAudioMuted(loadedSettings.audio.muted || !loadedSettings.audio.enabled);
               typingSettingsRef.current = loadedSettings.typing;
               setShowTypingCounter(loadedSettings.typing.showCounter);
+              setStampTarget(
+                getEffectiveStampChargeTarget(
+                  loadedSettings.typing.stampChargeTarget,
+                  treasureStateRef.current,
+                ),
+              );
               hfsm.configureTyping({
                 burstKpm: loadedSettings.typing.burstKpm,
                 dozeAfterSec: loadedSettings.typing.dozeAfterSec,
               });
+            }
+          })
+          .catch(() => undefined);
+        void getPaperboyApi()
+          .getTreasureState()
+          .then((loadedTreasureState) => {
+            if (!cancelled) {
+              applyTreasureState(loadedTreasureState);
             }
           })
           .catch(() => undefined);
@@ -290,6 +332,10 @@ export function PetStage() {
         window.clearTimeout(toastTimerRef.current);
         toastTimerRef.current = null;
       }
+      if (revealTimerRef.current !== null) {
+        window.clearTimeout(revealTimerRef.current);
+        revealTimerRef.current = null;
+      }
       if (hoverFadeTimerRef.current !== null) {
         window.clearTimeout(hoverFadeTimerRef.current);
         hoverFadeTimerRef.current = null;
@@ -299,7 +345,81 @@ export function PetStage() {
         kpmDecayTimerRef.current = null;
       }
     };
-  }, [applyPersona, refreshPlacement]);
+  }, [applyPersona, applyTreasureState, refreshPlacement]);
+
+  const showRevealCard = useCallback((outcome: TreasureDrawOutcome) => {
+    setRevealedOutcome(outcome);
+    if (revealTimerRef.current !== null) {
+      window.clearTimeout(revealTimerRef.current);
+    }
+    revealTimerRef.current = window.setTimeout(() => {
+      setRevealedOutcome(null);
+      revealTimerRef.current = null;
+    }, 6500);
+  }, []);
+
+  const handleOpenStampParcel = useCallback(async () => {
+    if (openingParcelRef.current) return;
+    openingParcelRef.current = true;
+    try {
+      const res = await getPaperboyApi().openStampParcel({ count: 1 });
+      applyTreasureState(res.state);
+      const outcome = res.outcomes[0];
+      if (!outcome) {
+        showMiniToast('当前还没有待拆的纪念邮票包，继续敲键盘就能免费积累哦～', 2800);
+        return;
+      }
+      setBubbleOpen(false);
+      setMenuExpanded(false);
+      hfsmRef.current?.triggerHappyHop();
+      theaterRef.current?.spawnParcelBurst(outcome.rarity);
+      sharedSoundManager.play(
+        outcome.rarity === 'SSR'
+          ? 'parcel_ssr'
+          : outcome.rarity === 'SR' || outcome.rarity === 'R'
+            ? 'parcel_rare'
+            : 'parcel_open',
+      );
+      showRevealCard(outcome);
+    } catch (error) {
+      console.error('[pet] Failed to open stamp parcel:', error);
+    } finally {
+      openingParcelRef.current = false;
+    }
+  }, [applyTreasureState, showMiniToast, showRevealCard]);
+
+  const handleEquipFromReveal = useCallback(
+    async (slot: WearableSlot, itemId: string) => {
+      try {
+        const updated = await getPaperboyApi().equipTreasureItem({ slot, itemId });
+        applyTreasureState(updated);
+        sharedSoundManager.play('chip_click');
+        showMiniToast('呱！新装扮已经戴好啦，好看吗？', 2400);
+      } catch (error) {
+        console.error('[pet] Failed to equip item:', error);
+      }
+    },
+    [applyTreasureState, showMiniToast],
+  );
+
+  const handleDrawDailyFortune = useCallback(async () => {
+    try {
+      const res = await getPaperboyApi().drawDailyFortune();
+      applyTreasureState(res.state);
+      sharedSoundManager.play(res.alreadyDrawnToday ? 'chip_click' : 'feedback_up');
+      if (!res.alreadyDrawnToday) {
+        hfsmRef.current?.triggerHappyHop();
+        theaterRef.current?.spawnCloverSparkles();
+      }
+      const prefix = res.alreadyDrawnToday ? '今日已抽签 · ' : '今日抽签 · ';
+      showMiniToast(
+        `${prefix}${res.fortune.grade}《${res.fortune.title}》：${res.fortune.buffLabel}`,
+        4600,
+      );
+    } catch (error) {
+      console.error('[pet] Failed to draw daily fortune:', error);
+    }
+  }, [applyTreasureState, showMiniToast]);
 
   const triggerPettingEasterEgg = useCallback(() => {
     const hfsm = hfsmRef.current;
@@ -422,6 +542,12 @@ export function PetStage() {
         setAudioMuted(event.payload.audio.muted || !event.payload.audio.enabled);
         typingSettingsRef.current = event.payload.typing;
         setShowTypingCounter(event.payload.typing.showCounter);
+        setStampTarget(
+          getEffectiveStampChargeTarget(
+            event.payload.typing.stampChargeTarget,
+            treasureStateRef.current,
+          ),
+        );
         hfsm.configureTyping({
           burstKpm: event.payload.typing.burstKpm,
           dozeAfterSec: event.payload.typing.dozeAfterSec,
@@ -439,8 +565,43 @@ export function PetStage() {
         return;
       }
 
+      if (event.type === 'pet.treasure_state') {
+        const prevPending = treasureStateRef.current.pendingStampParcels;
+        applyTreasureState(event.payload);
+        if (event.payload.pendingStampParcels > prevPending) {
+          sharedSoundManager.play('parcel_drop');
+          theaterRef.current?.spawnCloverSparkles();
+        }
+        return;
+      }
+
+      if (event.type === 'pet.serendipity') {
+        const { kind, toastText } = event.payload;
+        if (kind === 'bonus_parcel') {
+          sharedSoundManager.play('parcel_rare');
+          theaterRef.current?.spawnParcelBurst('SR');
+        } else {
+          sharedSoundManager.play('parcel_drop');
+          theaterRef.current?.spawnCloverSparkles();
+        }
+        showMiniToast(toastText, 4000);
+        return;
+      }
+
       if (event.type === 'pet.typing') {
-        const { hand, kind, label, kpm, demo, totalKeystrokes, todayKeystrokes } = event.payload;
+        const {
+          hand,
+          kind,
+          label,
+          kpm,
+          demo,
+          totalKeystrokes,
+          todayKeystrokes,
+          spendableKeystrokes,
+          stampChargeProgress,
+          stampChargeTarget,
+          pendingStampParcels,
+        } = event.payload;
         hfsm.onKeystroke({ hand, kind, kpm });
         theaterRef.current?.spawnTypeTile(label, kind, hfsm.getFacing());
         setLiveKpm(kpm);
@@ -455,6 +616,25 @@ export function PetStage() {
         if (demo) {
           setDemoTypingCount((c) => c + 1);
         } else {
+          if (typeof stampChargeTarget === 'number' && stampChargeTarget > 0) {
+            setStampTarget(stampChargeTarget);
+          }
+          if (
+            typeof spendableKeystrokes === 'number' ||
+            typeof stampChargeProgress === 'number' ||
+            typeof pendingStampParcels === 'number'
+          ) {
+            setTreasureState((prev) => {
+              const next: TreasureState = {
+                ...prev,
+                spendableKeystrokes: spendableKeystrokes ?? prev.spendableKeystrokes,
+                stampChargeProgress: stampChargeProgress ?? prev.stampChargeProgress,
+                pendingStampParcels: pendingStampParcels ?? prev.pendingStampParcels,
+              };
+              treasureStateRef.current = next;
+              return next;
+            });
+          }
           setTypingStats((prev) => {
             const nextTotal = totalKeystrokes ?? prev.totalKeystrokes + 1;
             const nextToday = todayKeystrokes ?? prev.todayKeystrokes + 1;
@@ -572,7 +752,7 @@ export function PetStage() {
         }
       }
     });
-  }, [applyPersona, applyTypingStatus, showMiniToast]);
+  }, [applyPersona, applyTreasureState, applyTypingStatus, showMiniToast]);
 
   // Main 60fps requestAnimationFrame loop driving HFSM & Hi-bit pixel theater props
   useEffect(() => {
@@ -650,7 +830,12 @@ export function PetStage() {
           theaterSnap.particles.length > 0 ||
           theaterSnap.typeTiles.length > 0 ||
           theaterSnap.fishingLoot !== null;
-        const slowAmbientDue = theaterSnap.isNight && ts - lastTheaterPaintRef.current >= 80;
+        const hasAnimatedProp =
+          treasureStateRef.current.equipped.desk === 'desk_teacup' ||
+          treasureStateRef.current.equipped.desk === 'desk_gramophone' ||
+          treasureStateRef.current.equipped.aura !== null;
+        const slowAmbientDue =
+          (theaterSnap.isNight || hasAnimatedProp) && ts - lastTheaterPaintRef.current >= 80;
         const clearedParticles =
           (prev.theater.particles.length > 0 ||
             prev.theater.typeTiles.length > 0 ||
@@ -965,13 +1150,43 @@ export function PetStage() {
           facing={frame.facing}
           hopOffsetY={frame.hopOffsetY}
           theater={frame.theater}
+          treasureAssets={treasureAssets}
+          equipped={treasureState.equipped}
         />
 
         {hasPendingPaper && !bubbleOpen && (
           <HoldPaperBadge ui={ui} count={pendingCount} onClick={() => void claimPendingEdition()} />
         )}
 
-        {activeProgress && !hasPendingPaper && !bubbleOpen && !miniToast && (
+        {treasureAssets &&
+          treasureState.pendingStampParcels > 0 &&
+          !bubbleOpen &&
+          !revealedOutcome && (
+            <ParcelReadyBadge
+              assets={treasureAssets}
+              count={treasureState.pendingStampParcels}
+              offsetLeft={hasPendingPaper}
+              onClick={() => void handleOpenStampParcel()}
+            />
+          )}
+
+        {revealedOutcome && treasureAssets && !bubbleOpen && (
+          <ParcelRevealCard
+            ui={ui}
+            assets={treasureAssets}
+            outcome={revealedOutcome}
+            remainingParcels={treasureState.pendingStampParcels}
+            onEquip={(slot, itemId) => void handleEquipFromReveal(slot, itemId)}
+            onOpenAnother={() => void handleOpenStampParcel()}
+            onOpenTreasureTab={() => {
+              setRevealedOutcome(null);
+              void getPaperboyApi().openSettingsWindow({ tab: 'treasure' });
+            }}
+            onClose={() => setRevealedOutcome(null)}
+          />
+        )}
+
+        {activeProgress && !hasPendingPaper && !bubbleOpen && !miniToast && !revealedOutcome && (
           <button
             type="button"
             className="pet-progress-pill"
@@ -996,12 +1211,18 @@ export function PetStage() {
           </button>
         )}
 
-        {miniToast && !bubbleOpen && <MiniToastBubble ui={ui} text={miniToast} />}
+        {miniToast && !bubbleOpen && !revealedOutcome && (
+          <MiniToastBubble ui={ui} text={miniToast} />
+        )}
 
         {petMode === 'typing' && showTypingCounter && !(bubbleOpen && bubbleSide === 'bottom') && (
           <TypingCounterPill
             totalKeystrokes={typingStats.totalKeystrokes}
             todayKeystrokes={typingStats.todayKeystrokes}
+            spendableKeystrokes={treasureState.spendableKeystrokes}
+            stampChargeProgress={treasureState.stampChargeProgress}
+            stampChargeTarget={stampTarget}
+            pendingStampParcels={treasureState.pendingStampParcels}
             demoCount={demoTypingCount}
             liveKpm={liveKpm}
             isDemo={typingSource === 'demo'}
@@ -1016,10 +1237,24 @@ export function PetStage() {
           audioMuted={audioMuted}
           petMode={petMode}
           pendingCount={pendingCount}
+          pendingParcelCount={treasureState.pendingStampParcels}
+          spendableKeystrokes={treasureState.spendableKeystrokes}
           onToggleExpand={() => setMenuExpanded((prev) => !prev)}
           onClaimPending={() => {
             setMenuExpanded(false);
             void claimPendingEdition();
+          }}
+          onOpenParcel={() => {
+            setMenuExpanded(false);
+            void handleOpenStampParcel();
+          }}
+          onDrawFortune={() => {
+            setMenuExpanded(false);
+            void handleDrawDailyFortune();
+          }}
+          onOpenTreasureBox={() => {
+            setMenuExpanded(false);
+            void getPaperboyApi().openSettingsWindow({ tab: 'treasure' });
           }}
           onChat={() => {
             setMenuExpanded(false);

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { LlmProviderPreset } from '@shared/llmPresets';
 import {
   AudioSettingsSchema,
+  SettingsTabIdSchema,
+  TREASURE_CATALOG,
   TypingSettingsSchema,
   type AppSettings,
   type AudioSettings,
@@ -17,10 +19,14 @@ import {
   type PersonaSummary,
   type SearchProvider,
   type SecretStatus,
+  type SettingsTabId,
+  type TreasureDrawOutcome,
+  type TreasureState,
   type TypingMonitorStatus,
   type TypingSettings,
   type TypingStats,
-} from '@shared/types';
+  type WearableSlot,
+} from '@shared/index';
 import { sharedSoundManager, type SoundEffectId } from '../audio/soundManager';
 import { getPaperboyApi } from '../services/ipcClient';
 import { EditionsTab, THEME_LABELS } from './tabs/EditionsTab';
@@ -28,8 +34,15 @@ import { EngineTab } from './tabs/EngineTab';
 import { MemoryTab } from './tabs/MemoryTab';
 import { ModelTab } from './tabs/ModelTab';
 import { CUSTOM_PERSONA_TEMPLATE, PersonaTab } from './tabs/PersonaTab';
+import { TreasureTab } from './tabs/TreasureTab';
 
-type SettingsTab = 'model' | 'editions' | 'persona' | 'memory' | 'engine';
+type SettingsTab = SettingsTabId;
+
+function getInitialSettingsTab(): SettingsTab {
+  const raw = new URLSearchParams(window.location.search).get('tab');
+  const parsed = SettingsTabIdSchema.safeParse(raw);
+  return parsed.success ? parsed.data : 'model';
+}
 
 interface ActiveTaskProgress {
   taskId: string;
@@ -39,7 +52,7 @@ interface ActiveTaskProgress {
 }
 
 export function SettingsApp() {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('model');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() => getInitialSettingsTab());
   const [health, setHealth] = useState<EngineHealth | null>(null);
   const [settings, setSettings] = useState<AppSettings | null>(null);
   const [secretStatus, setSecretStatus] = useState<SecretStatus | null>(null);
@@ -58,6 +71,8 @@ export function SettingsApp() {
   const [typing, setTyping] = useState<TypingSettings>(() => TypingSettingsSchema.parse({}));
   const [typingStatus, setTypingStatus] = useState<TypingMonitorStatus | null>(null);
   const [typingStats, setTypingStats] = useState<TypingStats | null>(null);
+  const [treasureState, setTreasureState] = useState<TreasureState | null>(null);
+  const [lastTreasureOutcomes, setLastTreasureOutcomes] = useState<TreasureDrawOutcome[]>([]);
   const [presetId, setPresetId] = useState('openai');
   const [provider, setProvider] = useState<LlmProvider>('openai-compatible');
   const [baseUrl, setBaseUrl] = useState('https://api.openai.com/v1');
@@ -110,6 +125,7 @@ export function SettingsApp() {
       nextPersonas,
       nextTypingStatus,
       nextTypingStats,
+      nextTreasureState,
     ] = await Promise.all([
       api.getEngineHealth(),
       api.getSettings(),
@@ -120,6 +136,7 @@ export function SettingsApp() {
       api.listPersonas().catch(() => [] as PersonaSummary[]),
       api.getPetMode().catch(() => null),
       api.getTypingStats().catch(() => null),
+      api.getTreasureState().catch(() => null),
     ]);
     setHealth(nextHealth);
     setSettings(nextSettings);
@@ -130,6 +147,7 @@ export function SettingsApp() {
     setPersonas(nextPersonas);
     setTypingStatus(nextTypingStatus);
     setTypingStats(nextTypingStats);
+    setTreasureState(nextTreasureState);
 
     setPersonaId(nextSettings.personaId || 'gentle_traveler');
     setAudio(nextSettings.audio);
@@ -165,6 +183,10 @@ export function SettingsApp() {
         setTypingStatus(event.payload);
       } else if (event.type === 'pet.typing_stats') {
         setTypingStats(event.payload);
+      } else if (event.type === 'pet.treasure_state') {
+        setTreasureState(event.payload);
+      } else if (event.type === 'settings.navigate') {
+        setActiveTab(event.payload.tab);
       } else if (event.type === 'persona.changed') {
         setPersonaId(event.payload.id);
         void refreshPersonas();
@@ -464,6 +486,89 @@ export function SettingsApp() {
     }, '重置打字统计失败');
   };
 
+  const playOutcomeSound = (outcomes: TreasureDrawOutcome[]) => {
+    if (outcomes.some((o) => o.rarity === 'SSR')) {
+      sharedSoundManager.play('parcel_ssr');
+    } else if (outcomes.some((o) => o.rarity === 'SR' || o.rarity === 'R')) {
+      sharedSoundManager.play('parcel_rare');
+    } else if (outcomes.length > 0) {
+      sharedSoundManager.play('parcel_open');
+    }
+  };
+
+  const handleOpenStampParcel = (count: number) => {
+    setNotice('');
+    void runBusy(async () => {
+      const res = await getPaperboyApi().openStampParcel({ count });
+      setTreasureState(res.state);
+      setLastTreasureOutcomes(res.outcomes);
+      playOutcomeSound(res.outcomes);
+      if (res.outcomes.length > 0) {
+        const newCount = res.outcomes.filter((o) => o.isNew).length;
+        setNotice(
+          `成功拆开 ${res.outcomes.length} 个纪念邮票包（新解锁 ${newCount} 件），永久累计敲击未受任何影响！`,
+        );
+      }
+    }, '拆开邮票包失败');
+  };
+
+  const handleRollWardrobe = (count: 1 | 5) => {
+    setNotice('');
+    void runBusy(async () => {
+      const res = await getPaperboyApi().rollWardrobeGacha({ count });
+      setTreasureState(res.state);
+      setLastTreasureOutcomes(res.outcomes);
+      playOutcomeSound(res.outcomes);
+      const newCount = res.outcomes.filter((o) => o.isNew).length;
+      setNotice(
+        `消耗 ${res.pointsSpent} 点可用打字点数，完成 ${res.outcomes.length} 次装扮扭蛋（新解锁 ${newCount} 件；永久累计敲击不变）！`,
+      );
+    }, '装扮扭蛋失败');
+  };
+
+  const handleEquipTreasure = (slot: WearableSlot, itemId: string | null) => {
+    setNotice('');
+    void runBusy(async () => {
+      const updated = await getPaperboyApi().equipTreasureItem({ slot, itemId });
+      setTreasureState(updated);
+      setNotice(itemId ? '已为桌角小青蛙换上新装扮！' : '已卸下该槽位装扮。');
+    }, '换装失败');
+  };
+
+  const handleRedeemTreasure = (itemId: string) => {
+    setNotice('');
+    void runBusy(async () => {
+      const updated = await getPaperboyApi().redeemTreasureItem({ itemId });
+      setTreasureState(updated);
+      sharedSoundManager.play('parcel_rare');
+      setNotice('火漆印兑换成功！已收入报社百宝箱图鉴。');
+    }, '火漆印兑换失败');
+  };
+
+  const handleDrawDailyFortune = () => {
+    setNotice('');
+    void runBusy(async () => {
+      const res = await getPaperboyApi().drawDailyFortune();
+      setTreasureState(res.state);
+      sharedSoundManager.play('feedback_up');
+      setNotice(
+        `今日运势：${res.fortune.grade} · 《${res.fortune.title}》（${res.fortune.buffLabel}）`,
+      );
+    }, '抽取每日运势失败');
+  };
+
+  const handleResetTreasure = () => {
+    if (!window.confirm('确认重置百宝箱收藏、火漆印与可用点数吗？（不会影响永久累计打字统计）')) {
+      return;
+    }
+    void runBusy(async () => {
+      const reset = await getPaperboyApi().resetTreasureState();
+      setTreasureState(reset);
+      setLastTreasureOutcomes([]);
+      setNotice('已重置百宝箱数据并重新赠送迎新邮票包与启动点数。');
+    }, '重置百宝箱失败');
+  };
+
   const handlePreviewSound = (effect: SoundEffectId) => {
     sharedSoundManager.updateSettings(audio);
     if (!sharedSoundManager.play(effect, { preview: true, force: true })) {
@@ -572,6 +677,10 @@ export function SettingsApp() {
             ['editions', `往期与试印 (${editions.length})`],
             ['persona', '性格与交付'],
             ['memory', `长期记忆手账 (${memories.length})`],
+            [
+              'treasure',
+              `百宝箱 (${treasureState ? Object.values(treasureState.collection).filter((v) => v > 0).length : 0}/${TREASURE_CATALOG.length})`,
+            ],
             ['engine', '引擎与桌宠'],
           ] as Array<[SettingsTab, string]>
         ).map(([tabKey, label]) => (
@@ -707,6 +816,23 @@ export function SettingsApp() {
           onCreateMemory={handleCreateMemory}
           onUpdateMemory={handleUpdateMemory}
           onDeleteMemory={handleDeleteMemory}
+        />
+      )}
+
+      {activeTab === 'treasure' && (
+        <TreasureTab
+          treasureState={treasureState}
+          typingStats={typingStats}
+          typingSettings={typing}
+          busy={busy}
+          lastOutcomes={lastTreasureOutcomes}
+          onOpenStampParcel={handleOpenStampParcel}
+          onRollWardrobe={handleRollWardrobe}
+          onEquipItem={handleEquipTreasure}
+          onRedeemItem={handleRedeemTreasure}
+          onDrawFortune={handleDrawDailyFortune}
+          onUpdateTypingPatch={(patch) => void handleUpdateTypingPatch(patch)}
+          onResetTreasure={handleResetTreasure}
         />
       )}
 

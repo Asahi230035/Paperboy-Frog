@@ -10,8 +10,13 @@ export interface HoverJournalMenuProps {
   audioMuted: boolean;
   petMode: PetMode;
   pendingCount: number;
+  pendingParcelCount: number;
+  spendableKeystrokes: number;
   onToggleExpand: () => void;
   onClaimPending: () => void;
+  onOpenParcel: () => void;
+  onDrawFortune: () => void;
+  onOpenTreasureBox: () => void;
   onChat: () => void;
   onToggleTypingMode: () => void;
   onPetFrog: () => void;
@@ -32,8 +37,13 @@ export function HoverJournalMenu({
   audioMuted,
   petMode,
   pendingCount,
+  pendingParcelCount,
+  spendableKeystrokes,
   onToggleExpand,
   onClaimPending,
+  onOpenParcel,
+  onDrawFortune,
+  onOpenTreasureBox,
   onChat,
   onToggleTypingMode,
   onPetFrog,
@@ -70,6 +80,15 @@ export function HoverJournalMenu({
               <div className="hover-journal-sep" />
             </>
           )}
+          {pendingParcelCount > 0 && (
+            <>
+              <button type="button" role="menuitem" className="highlight" onClick={onOpenParcel}>
+                <PixelIcon ui={ui} name="topic_surprise" scale={1} />
+                <span>拆开纪念邮票包 ({pendingParcelCount})</span>
+              </button>
+              <div className="hover-journal-sep" />
+            </>
+          )}
           <button type="button" role="menuitem" onClick={onChat}>
             <PixelIcon ui={ui} name="frog_avatar_happy" scale={1} />
             <span>和小青蛙聊聊</span>
@@ -82,6 +101,14 @@ export function HoverJournalMenu({
           >
             <PixelIcon ui={ui} name="format_newspaper" scale={1} />
             <span>{petMode === 'typing' ? '结束打字陪伴' : '开启打字陪伴'}</span>
+          </button>
+          <button type="button" role="menuitem" onClick={onOpenTreasureBox}>
+            <PixelIcon ui={ui} name="topic_game" scale={1} />
+            <span>百宝箱与换装 ({spendableKeystrokes}点)</span>
+          </button>
+          <button type="button" role="menuitem" onClick={onDrawFortune}>
+            <PixelIcon ui={ui} name="topic_design" scale={1} />
+            <span>今日报社抽签</span>
           </button>
           <button type="button" role="menuitem" onClick={onPetFrog}>
             <PixelIcon ui={ui} name="vote_up" scale={1} />

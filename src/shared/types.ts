@@ -56,6 +56,8 @@ export const TypingSettingsSchema = z.object({
   enableTypingSound: z.boolean().default(false),
   burstKpm: z.number().int().min(120).max(600).default(240),
   dozeAfterSec: z.number().int().min(20).max(600).default(90),
+  enableSerendipity: z.boolean().default(true),
+  stampChargeTarget: z.number().int().min(50).max(500).default(150),
 });
 export type TypingSettings = z.infer<typeof TypingSettingsSchema>;
 
@@ -417,6 +419,10 @@ export const PetTypingKeyEventSchema = z.object({
   demo: z.boolean().default(false),
   totalKeystrokes: z.number().int().nonnegative().optional(),
   todayKeystrokes: z.number().int().nonnegative().optional(),
+  spendableKeystrokes: z.number().int().nonnegative().optional(),
+  stampChargeProgress: z.number().int().nonnegative().optional(),
+  stampChargeTarget: z.number().int().positive().optional(),
+  pendingStampParcels: z.number().int().nonnegative().optional(),
 });
 export type PetTypingKeyEvent = z.infer<typeof PetTypingKeyEventSchema>;
 
@@ -431,6 +437,160 @@ export const TypingStatsSchema = z.object({
   lastTypedAt: z.string().nullable().default(null),
 });
 export type TypingStats = z.infer<typeof TypingStatsSchema>;
+
+export const SettingsTabIdSchema = z.enum([
+  'model',
+  'editions',
+  'persona',
+  'memory',
+  'treasure',
+  'engine',
+]);
+export type SettingsTabId = z.infer<typeof SettingsTabIdSchema>;
+
+export const SettingsOpenInputSchema = z.object({
+  tab: SettingsTabIdSchema.optional(),
+});
+export type SettingsOpenInput = z.infer<typeof SettingsOpenInputSchema>;
+
+export const TreasureRaritySchema = z.enum(['N', 'R', 'SR', 'SSR']);
+export type TreasureRarity = z.infer<typeof TreasureRaritySchema>;
+
+export const TreasureSlotSchema = z.enum(['head', 'desk', 'aura', 'stamp']);
+export type TreasureSlot = z.infer<typeof TreasureSlotSchema>;
+
+export const WearableSlotSchema = z.enum(['head', 'desk', 'aura']);
+export type WearableSlot = z.infer<typeof WearableSlotSchema>;
+
+export const EquippedLoadoutSchema = z.object({
+  head: z.string().nullable().default(null),
+  desk: z.string().nullable().default(null),
+  aura: z.string().nullable().default(null),
+});
+export type EquippedLoadout = z.infer<typeof EquippedLoadoutSchema>;
+
+export const FortuneBuffKindSchema = z.enum([
+  'wardrobe_discount',
+  'stamp_boost',
+  'serendipity_boost',
+  'bonus_points',
+]);
+export type FortuneBuffKind = z.infer<typeof FortuneBuffKindSchema>;
+
+export const DailyFortuneSchema = z.object({
+  date: z.string(),
+  slipId: z.string(),
+  grade: z.enum(['上上签', '大吉', '中吉', '小吉']),
+  title: z.string(),
+  goodFor: z.string(),
+  avoidFor: z.string(),
+  frogNote: z.string(),
+  buffKind: FortuneBuffKindSchema,
+  buffLabel: z.string(),
+});
+export type DailyFortune = z.infer<typeof DailyFortuneSchema>;
+
+export const TreasureHistoryEntrySchema = z.object({
+  id: z.string(),
+  kind: z.enum(['stamp_parcel', 'wardrobe_gacha', 'redeem', 'serendipity', 'fortune']),
+  timestamp: z.string(),
+  summary: z.string(),
+  itemId: z.string().optional(),
+  rarity: TreasureRaritySchema.optional(),
+  isNew: z.boolean().optional(),
+});
+export type TreasureHistoryEntry = z.infer<typeof TreasureHistoryEntrySchema>;
+
+export const TreasureStateSchema = z.object({
+  /** Isolated spendable typing points: grows 1:1 with real keystrokes, deducted ONLY by wardrobe gacha. */
+  spendableKeystrokes: z.number().int().nonnegative().default(0),
+  /** Lifetime total points spent on wardrobe gacha (analytics only). */
+  spentKeystrokes: z.number().int().nonnegative().default(0),
+  /** Progress toward the next free cumulative Stamp Parcel (driven by non-decreasing lifetime typing). */
+  stampChargeProgress: z.number().int().nonnegative().default(0),
+  /** Pending unopened free Stamp Parcels triggered by cumulative typing milestones. */
+  pendingStampParcels: z.number().int().nonnegative().default(0),
+  /** Total Stamp Parcels opened. */
+  totalStampParcelsOpened: z.number().int().nonnegative().default(0),
+  /** Total Wardrobe Gacha draws performed. */
+  totalWardrobeDraws: z.number().int().nonnegative().default(0),
+  /** Duplicate conversion currency redeemable for any unowned item. */
+  waxSeals: z.number().int().nonnegative().default(0),
+  /** Pity counters (independent per pool). */
+  stampPitySinceSr: z.number().int().nonnegative().default(0),
+  wardrobePitySinceSr: z.number().int().nonnegative().default(0),
+  wardrobePitySinceSsr: z.number().int().nonnegative().default(0),
+  /** Owned count map: itemId -> quantity owned. */
+  collection: z.record(z.number().int().positive()).default({}),
+  /** Currently worn pixel accessories on the desktop frog. */
+  equipped: EquippedLoadoutSchema.default({}),
+  /** Daily fortune slip (valid when dailyFortune.date === today YYYY-MM-DD). */
+  dailyFortune: DailyFortuneSchema.nullable().default(null),
+  /** Recent activity log (capped at 20 entries). */
+  recentHistory: z.array(TreasureHistoryEntrySchema).default([]),
+  /** Lifetime count & cooldown timestamp for typing serendipity events. */
+  serendipityCount: z.number().int().nonnegative().default(0),
+  lastSerendipityAtMs: z.number().int().nonnegative().default(0),
+});
+export type TreasureState = z.infer<typeof TreasureStateSchema>;
+
+export const TreasureDrawOutcomeSchema = z.object({
+  pool: z.enum(['stamp', 'wardrobe']),
+  itemId: z.string(),
+  name: z.string(),
+  slot: TreasureSlotSchema,
+  rarity: TreasureRaritySchema,
+  flavor: z.string(),
+  isNew: z.boolean(),
+  waxSealsGained: z.number().int().nonnegative(),
+  pityTriggered: z.enum(['none', 'sr_pity', 'ssr_soft', 'ssr_hard']).default('none'),
+});
+export type TreasureDrawOutcome = z.infer<typeof TreasureDrawOutcomeSchema>;
+
+export const TreasureOpenBatchResultSchema = z.object({
+  outcomes: z.array(TreasureDrawOutcomeSchema),
+  pointsSpent: z.number().int().nonnegative().default(0),
+  state: TreasureStateSchema,
+});
+export type TreasureOpenBatchResult = z.infer<typeof TreasureOpenBatchResultSchema>;
+
+export const TreasureOpenParcelInputSchema = z.object({
+  count: z.number().int().min(1).max(10).default(1),
+});
+export type TreasureOpenParcelInput = z.infer<typeof TreasureOpenParcelInputSchema>;
+
+export const TreasureRollWardrobeInputSchema = z.object({
+  count: z.union([z.literal(1), z.literal(5)]).default(1),
+});
+export type TreasureRollWardrobeInput = z.infer<typeof TreasureRollWardrobeInputSchema>;
+
+export const TreasureEquipInputSchema = z.object({
+  slot: WearableSlotSchema,
+  itemId: z.string().nullable(),
+});
+export type TreasureEquipInput = z.infer<typeof TreasureEquipInputSchema>;
+
+export const TreasureRedeemInputSchema = z.object({
+  itemId: SafeIdentifierSchema,
+});
+export type TreasureRedeemInput = z.infer<typeof TreasureRedeemInputSchema>;
+
+export const TreasureSerendipityEventSchema = z.object({
+  kind: z.enum(['points_crit', 'clover_seals', 'bonus_parcel', 'fortune_whisper']),
+  toastText: z.string(),
+  pointsGained: z.number().int().nonnegative().default(0),
+  sealsGained: z.number().int().nonnegative().default(0),
+  parcelGained: z.boolean().default(false),
+});
+export type TreasureSerendipityEvent = z.infer<typeof TreasureSerendipityEventSchema>;
+
+export const TreasureDrawFortuneResultSchema = z.object({
+  alreadyDrawnToday: z.boolean(),
+  fortune: DailyFortuneSchema,
+  bonusPointsGranted: z.number().int().nonnegative().default(0),
+  state: TreasureStateSchema,
+});
+export type TreasureDrawFortuneResult = z.infer<typeof TreasureDrawFortuneResultSchema>;
 
 export const WorkerEventSchema = z.discriminatedUnion('type', [
   z.object({
@@ -496,6 +656,20 @@ export const WorkerEventSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('pet.typing_stats'),
     payload: TypingStatsSchema,
+  }),
+  z.object({
+    type: z.literal('pet.treasure_state'),
+    payload: TreasureStateSchema,
+  }),
+  z.object({
+    type: z.literal('pet.serendipity'),
+    payload: TreasureSerendipityEventSchema,
+  }),
+  z.object({
+    type: z.literal('settings.navigate'),
+    payload: z.object({
+      tab: SettingsTabIdSchema,
+    }),
   }),
 ]);
 export type WorkerEvent = z.infer<typeof WorkerEventSchema>;

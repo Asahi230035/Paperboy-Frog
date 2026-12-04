@@ -47,7 +47,14 @@ const paperboyApi: PaperboyBridgeApi = {
   openAccessibilitySettings: () => ipcRenderer.invoke(IPC_CHANNELS.PET_OPEN_ACCESSIBILITY),
   getTypingStats: () => ipcRenderer.invoke(IPC_CHANNELS.PET_GET_TYPING_STATS),
   resetTypingStats: () => ipcRenderer.invoke(IPC_CHANNELS.PET_RESET_TYPING_STATS),
-  openSettingsWindow: () => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_SETTINGS),
+  getTreasureState: () => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_GET_STATE),
+  openStampParcel: (input) => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_OPEN_STAMP_PARCEL, input ?? {}),
+  rollWardrobeGacha: (input) => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_ROLL_WARDROBE, input ?? {}),
+  equipTreasureItem: (input) => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_EQUIP, input),
+  redeemTreasureItem: (input) => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_REDEEM, input),
+  drawDailyFortune: () => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_DRAW_FORTUNE),
+  resetTreasureState: () => ipcRenderer.invoke(IPC_CHANNELS.TREASURE_RESET),
+  openSettingsWindow: (input) => ipcRenderer.invoke(IPC_CHANNELS.WINDOW_OPEN_SETTINGS, input ?? {}),
   quitApp: () => ipcRenderer.invoke(IPC_CHANNELS.APP_QUIT),
   onEvent: (listener: (event: WorkerEvent) => void) => {
     const handler = (_ipcEvent: Electron.IpcRendererEvent, payload: WorkerEvent) => {

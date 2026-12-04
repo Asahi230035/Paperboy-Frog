@@ -5,6 +5,7 @@ import {
   IPC_CHANNELS,
   PAPERBOY_PROTOCOL_SCHEME,
   parsePaperboyProtocolUrl,
+  type SettingsTabId,
   type WorkerEvent,
 } from '@shared/index';
 import { mountAssetProtocolHandler, registerAssetProtocolScheme } from './assetProtocol';
@@ -21,6 +22,7 @@ import { PetWindowController } from './petWindow';
 import { SecretStore } from './secretStore';
 import { SettingsStore } from './settingsStore';
 import { TrayController } from './tray';
+import { TreasureStore } from './treasureStore';
 import { TypingMonitor } from './typingMonitor';
 import { TypingStatsStore } from './typingStatsStore';
 import { WorkerManager } from './workerManager';
@@ -32,6 +34,7 @@ let petWindowController: PetWindowController | null = null;
 let trayController: TrayController | null = null;
 let typingMonitor: TypingMonitor | null = null;
 let typingStatsStore: TypingStatsStore | null = null;
+let treasureStore: TreasureStore | null = null;
 let workerManager: WorkerManager | null = null;
 let isQuitting = false;
 let previewHoldPaper = false;
@@ -159,18 +162,24 @@ async function handleProtocolUrl(rawUrl: string): Promise<void> {
   }
 }
 
-function openSettingsWindow(): BrowserWindow {
+function openSettingsWindow(initialTab?: SettingsTabId): BrowserWindow {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     if (settingsWindow.isMinimized()) settingsWindow.restore();
     settingsWindow.show();
     settingsWindow.focus();
+    if (initialTab) {
+      settingsWindow.webContents.send(IPC_CHANNELS.EVENT_PUSH, {
+        type: 'settings.navigate',
+        payload: { tab: initialTab },
+      } satisfies WorkerEvent);
+    }
     return settingsWindow;
   }
 
   const iconPath = join(resolveAssetsDir(), 'ui', 'app_icon_512.png');
   const win = new BrowserWindow({
-    width: 820,
-    height: 680,
+    width: 860,
+    height: 700,
     minWidth: 680,
     minHeight: 540,
     title: 'Paperboy Frog · 报社手账设置',
@@ -204,9 +213,16 @@ function openSettingsWindow(): BrowserWindow {
   if (devUrl) {
     const url = new URL(devUrl);
     url.searchParams.set('view', 'settings');
+    if (initialTab) {
+      url.searchParams.set('tab', initialTab);
+    }
     void win.loadURL(url.toString());
   } else {
-    void win.loadFile(resolveRendererHtmlPath(), { query: { view: 'settings' } });
+    const query: Record<string, string> = { view: 'settings' };
+    if (initialTab) {
+      query.tab = initialTab;
+    }
+    void win.loadFile(resolveRendererHtmlPath(), { query });
   }
 
   settingsWindow = win;
@@ -246,6 +262,7 @@ app.on('before-quit', (event) => {
   typingMonitor?.dispose();
   typingMonitor = null;
   typingStatsStore?.flush();
+  treasureStore?.flush();
   if (workerManager) {
     event.preventDefault();
     void workerManager
@@ -292,6 +309,19 @@ async function bootstrap(): Promise<void> {
     });
   });
 
+  const initialSettingsSnapshot = settingsStore.get();
+  treasureStore = new TreasureStore({
+    filePath: join(userDataDir, 'treasure_box.json'),
+    initialLifetimeKeystrokes: typingStatsStore.get().totalKeystrokes,
+    baseStampTarget: initialSettingsSnapshot.typing.stampChargeTarget,
+    onChanged: (state) => {
+      broadcastEvent({
+        type: 'pet.treasure_state',
+        payload: state,
+      });
+    },
+  });
+
   const broadcastTypingStats = () => {
     if (!typingStatsStore) return;
     broadcastEvent({
@@ -304,6 +334,8 @@ async function bootstrap(): Promise<void> {
     getTileDisplayMode: () => settingsStore.get().typing.tileDisplayMode,
     onKeystroke: (payload) => {
       let enrichedPayload = payload;
+      const petWin = petWindowController?.getWindow();
+
       if (!payload.demo && typingStatsStore) {
         const stats = typingStatsStore.recordKeystroke({
           kind: payload.kind,
@@ -314,9 +346,31 @@ async function bootstrap(): Promise<void> {
           totalKeystrokes: stats.totalKeystrokes,
           todayKeystrokes: stats.todayKeystrokes,
         };
+
+        if (treasureStore) {
+          const curSettings = settingsStore.get();
+          const tRes = treasureStore.recordKeystroke({
+            baseStampTarget: curSettings.typing.stampChargeTarget,
+            enableSerendipity: curSettings.typing.enableSerendipity,
+            personaId: curSettings.personaId,
+          });
+          enrichedPayload = {
+            ...enrichedPayload,
+            spendableKeystrokes: tRes.state.spendableKeystrokes,
+            stampChargeProgress: tRes.state.stampChargeProgress,
+            stampChargeTarget: tRes.effectiveStampTarget,
+            pendingStampParcels: tRes.state.pendingStampParcels,
+          };
+
+          if (tRes.serendipity && petWin && !petWin.isDestroyed()) {
+            petWin.webContents.send(IPC_CHANNELS.EVENT_PUSH, {
+              type: 'pet.serendipity',
+              payload: tRes.serendipity,
+            } satisfies WorkerEvent);
+          }
+        }
       }
       // Privacy: send single keycap visual event ONLY to the pet window, never settings/worker
-      const petWin = petWindowController?.getWindow();
       if (petWin && !petWin.isDestroyed()) {
         petWin.webContents.send(IPC_CHANNELS.EVENT_PUSH, {
           type: 'pet.typing',
@@ -327,6 +381,7 @@ async function bootstrap(): Promise<void> {
     onStatusChanged: (status) => {
       if (status.mode === 'companion') {
         typingStatsStore?.flush();
+        treasureStore?.flush();
         broadcastTypingStats();
       }
       trayController?.setTypingMode(status.mode === 'typing');
@@ -414,6 +469,7 @@ async function bootstrap(): Promise<void> {
     petWindow: petWindowController,
     typingMonitor,
     typingStatsStore,
+    treasureStore,
     onTypingStatsChanged: broadcastTypingStats,
     onPendingEditionsChanged: (hasPending) => trayController?.setReadyEdition(hasPending),
     onAudioMutedChanged: (muted) => trayController?.setAudioMuted(muted),

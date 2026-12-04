@@ -14,7 +14,11 @@ export type SoundEffectId =
   | 'hop_land'
   | 'frog_croak'
   | 'type_clack'
-  | 'type_bell';
+  | 'type_bell'
+  | 'parcel_drop'
+  | 'parcel_open'
+  | 'parcel_rare'
+  | 'parcel_ssr';
 
 export type SoundCategory = 'ui' | 'activity' | 'croak';
 
@@ -32,6 +36,10 @@ const EFFECT_CATEGORY: Record<SoundEffectId, SoundCategory> = {
   frog_croak: 'croak',
   type_clack: 'activity',
   type_bell: 'activity',
+  parcel_drop: 'activity',
+  parcel_open: 'ui',
+  parcel_rare: 'ui',
+  parcel_ssr: 'ui',
 };
 
 /**
@@ -503,6 +511,78 @@ export class PixelSoundManager {
           duration: 0.18,
           gainPeak: vol * 0.26,
           filterHz: 3600,
+        });
+        break;
+      }
+
+      case 'parcel_drop': {
+        // Gentle mailbox chime when a cumulative Stamp Parcel drops
+        this.tone(ctx, {
+          type: 'triangle',
+          freqStart: 659.25,
+          duration: 0.1,
+          gainPeak: vol * 0.52,
+          filterHz: 2400,
+        });
+        this.tone(ctx, {
+          type: 'sine',
+          freqStart: 880,
+          startOffset: 0.08,
+          duration: 0.16,
+          gainPeak: vol * 0.6,
+          filterHz: 2800,
+        });
+        break;
+      }
+
+      case 'parcel_open': {
+        // Kraft paper rip + cozy pop
+        this.noiseBurst(ctx, {
+          duration: 0.09,
+          gainPeak: vol * 0.34,
+          bandpassHz: 2200,
+          q: 1.0,
+        });
+        this.tone(ctx, {
+          type: 'triangle',
+          freqStart: 523.25 * jitter,
+          freqEnd: 783.99 * jitter,
+          startOffset: 0.04,
+          duration: 0.12,
+          gainPeak: vol * 0.58,
+          filterHz: 2200,
+        });
+        break;
+      }
+
+      case 'parcel_rare': {
+        // Bright 3-note ascending vintage chime for R / SR drops
+        const notes = [587.33, 783.99, 1046.5];
+        notes.forEach((freq, idx) => {
+          this.tone(ctx, {
+            type: idx === 2 ? 'sine' : 'triangle',
+            freqStart: freq,
+            startOffset: idx * 0.075,
+            duration: 0.16,
+            gainPeak: vol * (0.62 + idx * 0.06),
+            filterHz: 3000,
+          });
+        });
+        break;
+      }
+
+      case 'parcel_ssr': {
+        // Warm sparkling 4-note celebratory chord arpeggio for SSR treasure
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+        notes.forEach((freq, idx) => {
+          this.tone(ctx, {
+            type: idx % 2 === 0 ? 'triangle' : 'sine',
+            freqStart: freq,
+            startOffset: idx * 0.065,
+            duration: idx === notes.length - 1 ? 0.34 : 0.18,
+            gainPeak: vol * 0.72,
+            filterHz: 3400,
+          });
         });
         break;
       }

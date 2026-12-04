@@ -1,4 +1,10 @@
 import { useEffect, useRef } from 'react';
+import type { EquippedLoadout } from '@shared/types';
+import {
+  drawEquippedDeskProp,
+  drawEquippedHeadAccessory,
+  type LoadedTreasureAssets,
+} from './accessoryRenderer';
 import type { FacingDirection } from './hfsm';
 import type {
   FishingLootKind,
@@ -16,6 +22,8 @@ export interface PixelFrogCanvasProps {
   facing: FacingDirection;
   hopOffsetY: number;
   theater: PixelTheaterSnapshot;
+  treasureAssets?: LoadedTreasureAssets | null;
+  equipped?: EquippedLoadout;
   scale?: number;
 }
 
@@ -175,6 +183,12 @@ function drawParticle(ctx: CanvasRenderingContext2D, p: TheaterParticle, scale: 
       pxRect(ctx, x, y - 2, 1, 1, scale, p.color);
       pxRect(ctx, x, y + 2, 1, 1, scale, p.color);
     }
+  } else if (p.kind === 'petal') {
+    const flip = Math.floor(p.lifeMs / 240) % 2 === 0;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    pxRect(ctx, x, y, 2, 1, scale, p.color);
+    pxRect(ctx, x + (flip ? 1 : -1), y + 1, 2, 1, scale, p.secondaryColor ?? p.color);
   } else if (p.kind === 'splash') {
     pxRect(ctx, p.x, p.y, 2, 2, scale, p.color);
   } else {
@@ -209,6 +223,8 @@ export function PixelFrogCanvas({
   facing,
   hopOffsetY,
   theater,
+  treasureAssets,
+  equipped,
   scale,
 }: PixelFrogCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -225,10 +241,23 @@ export function PixelFrogCanvas({
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Background layer: nighttime cozy vintage oil lamp beside the frog
+    const isTypingClip = clipName.startsWith('type_');
+
+    // 1. Background layer: nighttime cozy vintage oil lamp & companion-mode desk prop
     if (theater.isNight) {
       const lampX = facing === 'left' ? 73 : 15;
       drawNightOilLamp(ctx, lampX, pack.manifest.pivot.y - 9, theater.clockMs, effectiveScale);
+    }
+    if (treasureAssets && equipped?.desk && !isTypingClip) {
+      drawEquippedDeskProp(
+        ctx,
+        treasureAssets,
+        equipped.desk,
+        clipName,
+        facing,
+        theater.clockMs,
+        effectiveScale,
+      );
     }
 
     // 2. Main character sprite layer (exact 96x96 pixel art frame)
@@ -252,6 +281,31 @@ export function PixelFrogCanvas({
         }
         ctx.restore();
       }
+    }
+
+    // 2.5 Wearable accessory overlays (typing-mode foreground desk prop + cap-top head accessory)
+    if (treasureAssets && equipped?.desk && isTypingClip) {
+      drawEquippedDeskProp(
+        ctx,
+        treasureAssets,
+        equipped.desk,
+        clipName,
+        facing,
+        theater.clockMs,
+        effectiveScale,
+      );
+    }
+    if (treasureAssets && equipped?.head) {
+      drawEquippedHeadAccessory(
+        ctx,
+        treasureAssets,
+        equipped.head,
+        clipName,
+        facing,
+        hopOffsetY,
+        effectiveScale,
+        width,
+      );
     }
 
     // 3. Foreground layer: nighttime fireflies, fishing loot popups, and pixel particles
@@ -290,7 +344,19 @@ export function PixelFrogCanvas({
         );
       }
     }
-  }, [pack, clipName, frameIndex, facing, hopOffsetY, theater, width, height, effectiveScale]);
+  }, [
+    pack,
+    clipName,
+    frameIndex,
+    facing,
+    hopOffsetY,
+    theater,
+    treasureAssets,
+    equipped,
+    width,
+    height,
+    effectiveScale,
+  ]);
 
   return (
     <canvas

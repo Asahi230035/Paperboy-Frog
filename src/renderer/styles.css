@@ -1488,3 +1488,643 @@ button:disabled {
   border-color: var(--brick);
   color: var(--brick);
 }
+
+
+/* ================= TREASURE BOX, PARCEL BADGE & CODEX UI ================= */
+
+.parcel-ready-badge {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: none;
+  background: transparent;
+  padding: 2px;
+  box-shadow: none;
+  cursor: pointer;
+  z-index: 14;
+  animation: pixelBob 1.6s steps(2, end) infinite;
+}
+
+.parcel-ready-badge.offset-left {
+  left: 24%;
+}
+
+.parcel-ready-badge:active {
+  transform: translate(-50%, 1px);
+}
+
+.parcel-ready-count {
+  position: absolute;
+  top: -3px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #a6721b;
+  color: #fffdf7;
+  border: 1.5px solid var(--border);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.typing-counter-pill.has-parcel .typing-counter-dot {
+  background: #e0af5e;
+}
+
+.parcel-reveal-card {
+  position: absolute;
+  bottom: calc(100% - 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 268px;
+  z-index: 22;
+  border-style: solid;
+  border-width: 14px;
+  border-image-source: var(--bubble-mini-9slice);
+  border-image-slice: 8 fill;
+  border-image-repeat: stretch;
+  image-rendering: pixelated;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: pixelPopIn 160ms steps(4, end) both;
+}
+
+.parcel-reveal-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.parcel-reveal-slot {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.parcel-reveal-close {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.parcel-reveal-close:hover {
+  color: var(--brick);
+}
+
+.parcel-reveal-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.parcel-reveal-icon-frame {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 #d5cbb7;
+}
+
+.parcel-reveal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.parcel-reveal-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.parcel-reveal-flavor {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--ink-muted);
+}
+
+.parcel-reveal-seal {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--brick);
+}
+
+.parcel-reveal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.parcel-action-btn {
+  border: 1.5px solid var(--border);
+  background: var(--paper-deep);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  box-shadow: 1.5px 1.5px 0 var(--border);
+  cursor: pointer;
+}
+
+.parcel-action-btn.primary {
+  background: var(--moss);
+  color: var(--paper);
+}
+
+.parcel-action-btn:hover {
+  filter: brightness(1.04);
+}
+
+/* Rarity Stamps */
+.rarity-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  border: 1.5px solid currentColor;
+  line-height: 1.3;
+}
+
+.rarity-pill.rarity-n {
+  color: #6c665b;
+  background: #eae2d0;
+}
+
+.rarity-pill.rarity-r {
+  color: #3e6b4f;
+  background: #dfece2;
+}
+
+.rarity-pill.rarity-sr {
+  color: #a54f3e;
+  background: #f6e2dc;
+}
+
+.rarity-pill.rarity-ssr {
+  color: #a6721b;
+  background: #f9edcc;
+}
+
+.parcel-new-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  background: var(--brick);
+  color: #fffdf7;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+}
+
+/* Settings Treasure Tab */
+.treasure-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.treasure-kpi {
+  background: var(--paper);
+  border: 1.5px solid var(--border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.treasure-kpi.accent {
+  background: #eef5ee;
+  border-color: var(--moss);
+}
+
+.treasure-kpi.seal {
+  background: #fbf2ee;
+  border-color: #a54f3e;
+}
+
+.treasure-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.treasure-kpi-val {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.treasure-kpi-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.treasure-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.treasure-count-pill {
+  padding: 2px 8px;
+  background: #f9edcc;
+  color: #7d5414;
+  border: 1.5px solid #a6721b;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.treasure-charge-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.treasure-charge-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.treasure-inline-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-left: auto;
+}
+
+.treasure-inline-select select,
+.filter-select {
+  font: inherit;
+  font-size: 11.5px;
+  padding: 3px 6px;
+  border: 1.5px solid var(--border);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.treasure-pity-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  background: var(--paper);
+  border: 1px dashed #c8bfa8;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.treasure-odds-panel {
+  padding: 8px 10px;
+  background: var(--paper);
+  border: 1.5px solid #c8bfa8;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--ink-muted);
+}
+
+.btn-link {
+  border: none;
+  background: transparent;
+  color: var(--moss);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.treasure-results-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 10px;
+}
+
+.treasure-result-chip {
+  background: var(--paper);
+  border: 2px solid var(--border);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.treasure-result-chip.rarity-ssr {
+  background: #fdf6e3;
+  border-color: #a6721b;
+}
+
+.treasure-result-chip.rarity-sr {
+  background: #fcf1ee;
+  border-color: #a54f3e;
+}
+
+.treasure-result-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.treasure-result-icon {
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.treasure-result-name {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.treasure-mini-btn {
+  padding: 3px 8px !important;
+  font-size: 11.5px !important;
+}
+
+/* Daily Fortune Slip */
+.fortune-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1.5px dashed #c8bfa8;
+}
+
+.fortune-slip-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px;
+  background: #fff9ec;
+  border: 2px solid #a54f3e;
+  box-shadow: 2px 2px 0 #e6ccb8;
+}
+
+.fortune-slip-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.fortune-grade-stamp {
+  padding: 2px 7px;
+  background: #a54f3e;
+  color: #fffdf7;
+  font-size: 11.5px;
+  font-weight: 800;
+  border: 1.5px solid #4b1d13;
+}
+
+.fortune-slip-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.fortune-slip-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.fortune-buff-badge {
+  padding: 4px 8px;
+  background: #e7f3e8;
+  border: 1.5px solid var(--moss);
+  color: #244a34;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* Live Wardrobe Studio */
+.wardrobe-studio-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.wardrobe-preview-stage {
+  width: 196px;
+  height: 196px;
+  flex-shrink: 0;
+  background: var(--paper);
+  border: 2px solid var(--border);
+  box-shadow: inset 0 0 0 2px #ece2ce;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wardrobe-slots-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wardrobe-slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--paper);
+  border: 1.5px solid #c8bfa8;
+}
+
+.wardrobe-slot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wardrobe-slot-info strong {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Codex Grid */
+.treasure-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.filter-chip {
+  padding: 3px 8px;
+  border: 1.5px solid var(--border);
+  background: var(--paper);
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.filter-chip.active {
+  background: var(--moss);
+  color: var(--paper);
+}
+
+.codex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 10px;
+}
+
+.codex-card {
+  background: var(--paper);
+  border: 2px solid var(--border);
+  box-shadow: 2px 2px 0 #d5cbb7;
+  padding: 9px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.codex-card.locked {
+  background: #f3ecdd;
+  border-color: #b4aa96;
+}
+
+.codex-card.equipped {
+  border-color: var(--moss);
+  background: #f2f8f2;
+  box-shadow: 2px 2px 0 #8bb97b;
+}
+
+.codex-card-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.codex-slot-tag {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.codex-qty-tag {
+  margin-left: auto;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-muted);
+}
+
+.codex-sprite-stage {
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.codex-name {
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.codex-flavor {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ink-muted);
+  flex: 1;
+}
+
+.codex-actions {
+  display: flex;
+  justify-content: center;
+  padding-top: 4px;
+}
+
+.codex-collected-tag {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--moss);
+}
+
+.treasure-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.treasure-history-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 8px;
+  background: var(--paper);
+  border-left: 3px solid var(--moss);
+  font-size: 12px;
+}
+
+.treasure-history-time {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .treasure-two-col,
+  .treasure-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

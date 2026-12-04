@@ -1,10 +1,14 @@
 import { useState } from 'react';
 
-export type CounterDisplayMode = 'total' | 'today' | 'kpm';
+export type CounterDisplayMode = 'total' | 'today' | 'points' | 'kpm';
 
 export interface TypingCounterPillProps {
   totalKeystrokes: number;
   todayKeystrokes: number;
+  spendableKeystrokes: number;
+  stampChargeProgress: number;
+  stampChargeTarget: number;
+  pendingStampParcels: number;
   demoCount: number;
   liveKpm: number;
   isDemo: boolean;
@@ -13,11 +17,16 @@ export interface TypingCounterPillProps {
 
 /**
  * Compact retro mechanical pixel counter tucked beneath the mini vintage typewriter.
- * Defaults to the durable long-term cumulative count (`累计`); left-click cycles 累计 -> 今日 -> 手速.
+ * Defaults to the durable non-decreasing cumulative count (`累计`);
+ * left-click cycles: 累计 -> 今日 -> 可用点数 (抽装扮) -> 手速.
  */
 export function TypingCounterPill({
   totalKeystrokes,
   todayKeystrokes,
+  spendableKeystrokes,
+  stampChargeProgress,
+  stampChargeTarget,
+  pendingStampParcels,
   demoCount,
   liveKpm,
   isDemo,
@@ -26,7 +35,15 @@ export function TypingCounterPill({
   const [view, setView] = useState<CounterDisplayMode>('total');
 
   const cycleView = () => {
-    setView((prev) => (prev === 'total' ? 'today' : prev === 'today' ? 'kpm' : 'total'));
+    setView((prev) =>
+      prev === 'total'
+        ? 'today'
+        : prev === 'today'
+          ? 'points'
+          : prev === 'points'
+            ? 'kpm'
+            : 'total',
+    );
   };
 
   let label = '累计';
@@ -40,6 +57,9 @@ export function TypingCounterPill({
       label = '今日';
       valueText = todayKeystrokes.toLocaleString('en-US');
     }
+  } else if (view === 'points') {
+    label = '可用点数';
+    valueText = spendableKeystrokes.toLocaleString('en-US');
   } else if (view === 'kpm') {
     label = '手速';
     valueText = `${Math.round(liveKpm)} KPM`;
@@ -48,16 +68,17 @@ export function TypingCounterPill({
     valueText = demoCount.toLocaleString('en-US');
   }
 
+  const hasParcelAlert = pendingStampParcels > 0;
+  const tooltip = isDemo
+    ? '长期打字计数器（当前为演示模式，不计入永久累计与可用点数）· 左键切换 累计/演示/可用点数/手速'
+    : `永久累计 ${totalKeystrokes.toLocaleString('en-US')}（只增不减 · 邮票进度 ${stampChargeProgress}/${stampChargeTarget}）｜可用点数 ${spendableKeystrokes.toLocaleString('en-US')}（抽装扮）${hasParcelAlert ? `｜待拆邮票包 ×${pendingStampParcels}` : ''} · 左键切换视图`;
+
   return (
     <button
       type="button"
-      className={`typing-counter-pill${isDemo ? ' is-demo' : ''}`}
+      className={`typing-counter-pill${isDemo ? ' is-demo' : ''}${hasParcelAlert ? ' has-parcel' : ''}`}
       data-interactive-ui="true"
-      title={
-        isDemo
-          ? '长期打字计数器（当前为演示模式，不计入永久累计）· 左键切换 累计/演示/手速'
-          : '长期打字计数器（自动永久保存）· 左键切换 累计/今日/手速'
-      }
+      title={tooltip}
       onClick={(e) => {
         e.stopPropagation();
         cycleView();

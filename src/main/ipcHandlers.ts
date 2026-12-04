@@ -21,7 +21,13 @@ import {
   PetModeSetInputSchema,
   PetMoveInputSchema,
   SecretPayloadSchema,
+  SettingsOpenInputSchema,
   TaskIdInputSchema,
+  TreasureEquipInputSchema,
+  TreasureOpenParcelInputSchema,
+  TreasureRedeemInputSchema,
+  TreasureRollWardrobeInputSchema,
+  type SettingsTabId,
 } from '@shared/index';
 import {
   buildEditionFileName,
@@ -32,6 +38,7 @@ import { resolveRendererHtmlPath } from './paths';
 import type { PetWindowController } from './petWindow';
 import type { SecretStore } from './secretStore';
 import type { SettingsStore } from './settingsStore';
+import type { TreasureStore } from './treasureStore';
 import type { TypingMonitor } from './typingMonitor';
 import type { TypingStatsStore } from './typingStatsStore';
 import type { WorkerManager } from './workerManager';
@@ -43,10 +50,11 @@ export interface IpcDependencies {
   petWindow: PetWindowController;
   typingMonitor: TypingMonitor;
   typingStatsStore: TypingStatsStore;
+  treasureStore: TreasureStore;
   onTypingStatsChanged?: () => void;
   onPendingEditionsChanged?: (hasPending: boolean) => void;
   onAudioMutedChanged?: (muted: boolean) => void;
-  openSettingsWindow: () => void;
+  openSettingsWindow: (initialTab?: SettingsTabId) => void;
   quitApp: () => void;
 }
 
@@ -93,6 +101,7 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     petWindow,
     typingMonitor,
     typingStatsStore,
+    treasureStore,
     onTypingStatsChanged,
     onPendingEditionsChanged,
     onAudioMutedChanged,
@@ -399,8 +408,41 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     return reset;
   });
 
-  handleTrustedIpc(IPC_CHANNELS.WINDOW_OPEN_SETTINGS, async () => {
-    openSettingsWindow();
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_GET_STATE, async () => {
+    return treasureStore.get();
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_OPEN_STAMP_PARCEL, async (_event, rawInput) => {
+    const input = TreasureOpenParcelInputSchema.parse(rawInput ?? {});
+    return treasureStore.openStampParcels(input.count);
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_ROLL_WARDROBE, async (_event, rawInput) => {
+    const input = TreasureRollWardrobeInputSchema.parse(rawInput ?? {});
+    return treasureStore.rollWardrobe(input.count);
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_EQUIP, async (_event, rawInput) => {
+    const input = TreasureEquipInputSchema.parse(rawInput);
+    return treasureStore.equip(input.slot, input.itemId);
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_REDEEM, async (_event, rawInput) => {
+    const input = TreasureRedeemInputSchema.parse(rawInput);
+    return treasureStore.redeem(input.itemId);
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_DRAW_FORTUNE, async () => {
+    return treasureStore.drawDailyFortune();
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.TREASURE_RESET, async () => {
+    return treasureStore.reset(settingsStore.get().typing.stampChargeTarget);
+  });
+
+  handleTrustedIpc(IPC_CHANNELS.WINDOW_OPEN_SETTINGS, async (_event, rawInput) => {
+    const input = SettingsOpenInputSchema.parse(rawInput ?? {});
+    openSettingsWindow(input.tab);
   });
 
   handleTrustedIpc(IPC_CHANNELS.APP_QUIT, async () => {

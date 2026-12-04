@@ -1,6 +1,7 @@
+import type { TreasureRarity } from '@shared/types';
 import type { PetActivity } from './hfsm';
 
-export type TheaterParticleKind = 'confetti' | 'heart' | 'zzz' | 'sparkle' | 'splash';
+export type TheaterParticleKind = 'confetti' | 'heart' | 'zzz' | 'sparkle' | 'splash' | 'petal';
 
 export type FishingLootKind = 'gold_fish' | 'bottle' | 'mini_paper' | 'clover';
 
@@ -242,6 +243,8 @@ export class PixelTheaterEngine {
   private typeTileSlot = 0;
   private zzzCooldownMs = 0;
   private sparkleCooldownMs = 0;
+  private activeAura: string | null = null;
+  private auraCooldownMs = 0;
 
   constructor(options: PixelTheaterOptions) {
     this.pivotX = options.pivotX;
@@ -292,6 +295,59 @@ export class PixelTheaterEngine {
 
   spawnPettingHearts(): void {
     this.particles.push(...createPettingHearts(this.pivotX, this.pivotY));
+  }
+
+  setActiveAura(auraId: string | null): void {
+    this.activeAura = auraId;
+  }
+
+  spawnCloverSparkles(): void {
+    const colors = ['#8BB97B', '#F2D28B', '#E0AF5E', '#FAF5EA'];
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const speed = 16 + (i % 3) * 8;
+      this.particles.push({
+        kind: 'sparkle',
+        x: this.pivotX + Math.cos(angle) * 8,
+        y: this.pivotY - 36 + Math.sin(angle) * 6,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 14,
+        gravity: 24,
+        color: colors[i % colors.length] ?? '#8BB97B',
+        lifeMs: 0,
+        maxLifeMs: 950 + (i % 3) * 160,
+        phase: i * 0.8,
+      });
+    }
+  }
+
+  spawnParcelBurst(rarity: TreasureRarity): void {
+    const count = rarity === 'SSR' ? 18 : rarity === 'SR' ? 14 : rarity === 'R' ? 10 : 7;
+    const palette =
+      rarity === 'SSR'
+        ? ['#F2D28B', '#E0AF5E', '#FAF5EA', '#BD624E']
+        : rarity === 'SR'
+          ? ['#BD624E', '#F2D28B', '#E09A96', '#FAF5EA']
+          : rarity === 'R'
+            ? ['#8BB97B', '#6D9EB0', '#F2D28B', '#FAF5EA']
+            : ['#D4B181', '#F4EAD8', '#8BB97B'];
+
+    for (let i = 0; i < count; i += 1) {
+      const angle = -Math.PI * 0.92 + (i / Math.max(1, count - 1)) * (Math.PI * 0.84);
+      const speed = (rarity === 'SSR' ? 46 : 34) + (i % 4) * 12;
+      this.particles.push({
+        kind: rarity === 'SSR' || i % 3 === 0 ? 'sparkle' : 'confetti',
+        x: this.pivotX + ((i % 3) - 1) * 4,
+        y: this.pivotY - 38,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 18,
+        gravity: rarity === 'SSR' ? 78 : 102,
+        color: palette[i % palette.length] ?? '#F2D28B',
+        lifeMs: 0,
+        maxLifeMs: (rarity === 'SSR' ? 1280 : 960) + (i % 3) * 180,
+        phase: i * 0.7,
+      });
+    }
   }
 
   spawnFishingSplash(facing: 'left' | 'right'): void {
@@ -406,6 +462,7 @@ export class PixelTheaterEngine {
   hasActiveVisuals(activity: PetActivity, clipName: string): boolean {
     return (
       isNightTimeHour(this.getHour()) ||
+      this.activeAura !== null ||
       this.particles.length > 0 ||
       this.typeTiles.length > 0 ||
       this.fishingLoot !== null ||
@@ -457,6 +514,73 @@ export class PixelTheaterEngine {
       this.sparkleCooldownMs = 400;
     }
 
+    // Subtle wearable ambient aura particles (low distraction, soft cadence)
+    if (this.activeAura) {
+      this.auraCooldownMs -= dt;
+      if (this.auraCooldownMs <= 0) {
+        if (this.activeAura === 'aura_sakura') {
+          this.particles.push({
+            kind: 'petal',
+            x: 16 + this.rng() * 64,
+            y: 10 + this.rng() * 14,
+            vx: -6 + this.rng() * 12,
+            vy: 14 + this.rng() * 8,
+            gravity: 0,
+            color: this.rng() < 0.5 ? '#F2C6C2' : '#E09A96',
+            secondaryColor: '#B86D6C',
+            lifeMs: 0,
+            maxLifeMs: 2400,
+            phase: this.rng() * Math.PI * 2,
+          });
+          this.auraCooldownMs = 900;
+        } else if (this.activeAura === 'aura_stardust') {
+          this.particles.push({
+            kind: 'sparkle',
+            x: 18 + this.rng() * 60,
+            y: 18 + this.rng() * 44,
+            vx: (this.rng() - 0.5) * 6,
+            vy: -10 - this.rng() * 6,
+            gravity: 0,
+            color: this.rng() < 0.65 ? '#F2D28B' : '#E0AF5E',
+            lifeMs: 0,
+            maxLifeMs: 1250,
+            phase: this.rng() * Math.PI * 2,
+          });
+          this.auraCooldownMs = 680;
+        } else if (this.activeAura === 'aura_firefly') {
+          this.particles.push({
+            kind: 'sparkle',
+            x: 16 + this.rng() * 64,
+            y: 26 + this.rng() * 42,
+            vx: (this.rng() - 0.5) * 10,
+            vy: -6 - this.rng() * 5,
+            gravity: 0,
+            color: this.rng() < 0.6 ? '#F2D28B' : '#B8DAD8',
+            lifeMs: 0,
+            maxLifeMs: 1600,
+            phase: this.rng() * Math.PI * 2,
+          });
+          this.auraCooldownMs = 850;
+        } else if (this.activeAura === 'aura_sunbeam') {
+          this.particles.push({
+            kind: 'confetti',
+            x: 18 + this.rng() * 60,
+            y: 16 + this.rng() * 42,
+            vx: (this.rng() - 0.5) * 4,
+            vy: -5 - this.rng() * 4,
+            gravity: 0,
+            color: this.rng() < 0.5 ? '#F2D28B' : '#FAF5EA',
+            lifeMs: 0,
+            maxLifeMs: 1550,
+            phase: this.rng() * Math.PI * 2,
+          });
+          this.auraCooldownMs = 950;
+        } else {
+          this.auraCooldownMs = 1200;
+        }
+      }
+    }
+
     // Step particles
     if (this.particles.length > 0) {
       const next: TheaterParticle[] = [];
@@ -464,8 +588,8 @@ export class PixelTheaterEngine {
         const nextLife = p.lifeMs + dt;
         if (nextLife < p.maxLifeMs) {
           const sway =
-            p.kind === 'zzz' || p.kind === 'heart'
-              ? Math.sin(nextLife * 0.006 + p.phase) * 6 * dtSec
+            p.kind === 'zzz' || p.kind === 'heart' || p.kind === 'petal'
+              ? Math.sin(nextLife * 0.0055 + p.phase) * (p.kind === 'petal' ? 10 : 6) * dtSec
               : 0;
           next.push({
             ...p,

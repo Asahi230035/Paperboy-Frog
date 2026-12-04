@@ -29,7 +29,15 @@ import type {
   PetPlacementInfo,
   SecretPayload,
   SecretStatus,
+  SettingsOpenInput,
   TaskIdInput,
+  TreasureDrawFortuneResult,
+  TreasureEquipInput,
+  TreasureOpenBatchResult,
+  TreasureOpenParcelInput,
+  TreasureRedeemInput,
+  TreasureRollWardrobeInput,
+  TreasureState,
   TypingMonitorStatus,
   TypingStats,
   WorkerEvent,
@@ -79,6 +87,13 @@ export const IPC_CHANNELS = {
   PET_OPEN_ACCESSIBILITY: 'pet:open-accessibility',
   PET_GET_TYPING_STATS: 'pet:get-typing-stats',
   PET_RESET_TYPING_STATS: 'pet:reset-typing-stats',
+  TREASURE_GET_STATE: 'treasure:get-state',
+  TREASURE_OPEN_STAMP_PARCEL: 'treasure:open-stamp-parcel',
+  TREASURE_ROLL_WARDROBE: 'treasure:roll-wardrobe',
+  TREASURE_EQUIP: 'treasure:equip',
+  TREASURE_REDEEM: 'treasure:redeem',
+  TREASURE_DRAW_FORTUNE: 'treasure:draw-fortune',
+  TREASURE_RESET: 'treasure:reset',
   WINDOW_OPEN_SETTINGS: 'window:open-settings',
   APP_QUIT: 'app:quit',
   EVENT_PUSH: 'event:push',
@@ -327,7 +342,14 @@ export interface PaperboyBridgeApi {
   openAccessibilitySettings(): Promise<{ opened: boolean }>;
   getTypingStats(): Promise<TypingStats>;
   resetTypingStats(): Promise<TypingStats>;
-  openSettingsWindow(): Promise<void>;
+  getTreasureState(): Promise<TreasureState>;
+  openStampParcel(input?: TreasureOpenParcelInput): Promise<TreasureOpenBatchResult>;
+  rollWardrobeGacha(input?: TreasureRollWardrobeInput): Promise<TreasureOpenBatchResult>;
+  equipTreasureItem(input: TreasureEquipInput): Promise<TreasureState>;
+  redeemTreasureItem(input: TreasureRedeemInput): Promise<TreasureState>;
+  drawDailyFortune(): Promise<TreasureDrawFortuneResult>;
+  resetTreasureState(): Promise<TreasureState>;
+  openSettingsWindow(input?: SettingsOpenInput): Promise<void>;
   quitApp(): Promise<void>;
   onEvent(listener: (event: WorkerEvent) => void): () => void;
 }
